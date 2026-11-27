@@ -1,6 +1,6 @@
 @import "tailwindcss";
 
-/* Identidad visual estilo Effi ERP: azul marino, azul Effi y celeste; letra Inter + Plus Jakarta Sans.
+/* Identidad visual estilo Effi ERP: verde oscuro, verde y celeste; letra Inter + Plus Jakarta Sans.
    Modo claro por defecto (como la app de Effi) y modo oscuro con la clase .dark en <html>. */
 :root {
   --bg: #f3f5f9;
@@ -10,9 +10,9 @@
   --line-strong: #cfd6e2;
   --text: #0b1a3f;
   --muted: #55627d;
-  --navy: #00164e;
-  --blue: #01388c;
-  --blue-2: #2d6ccc;
+  --navy: #0b3d24;
+  --blue: #0f7a3d;
+  --blue-2: #22a05a;
   --cyan: #00a4dc;
   --green: #0e7f49;
   --amber: #b86e00;
@@ -31,8 +31,8 @@
   --line-strong: #2f3f5e;
   --text: #e6ebf5;
   --muted: #a9b5cc;
-  --blue: #2d6ccc;
-  --blue-2: #4d8df0;
+  --blue: #1d8a4c;
+  --blue-2: #4fd18a;
   --cyan: #2cb8e8;
   --green: #3ccf7e;
   --amber: #ffb547;
@@ -42,15 +42,15 @@
   color-scheme: dark;
 }
 
-/* Menú lateral azul marino, como Effi ERP (en modo oscuro se funde con el panel). */
+/* Menú lateral verde oscuro, como Effi ERP (en modo oscuro se funde con el panel). */
 .zona-marina {
-  --bg: #00164e;
-  --panel: #00164e;
+  --bg: #0b3d24;
+  --panel: #0b3d24;
   --line: rgb(255 255 255 / 0.10);
   --text: #ffffff;
-  --muted: #c3cde3;
-  --blue: #1f5fc4;
-  --blue-2: #8fb6ff;
+  --muted: #c3e3d0;
+  --blue: #1f9a55;
+  --blue-2: #8fe0b2;
   --amber: #ffd146;
   --green: #3ccf7e;
   --red: #ff7a87;
@@ -59,10 +59,10 @@
   color: var(--text);
 }
 .dark .zona-marina {
-  --bg: #0d1628;
-  --panel: #0d1628;
-  --blue: #2d6ccc;
-  background: #0d1628;
+  --bg: #0c1f17;
+  --panel: #0c1f17;
+  --blue: #1d8a4c;
+  background: #0c1f17;
 }
 
 @theme inline {
