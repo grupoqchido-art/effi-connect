@@ -1,15 +1,16 @@
 import type { ReactNode } from "react";
 import { COLOR_SEMAFORO, type Semaforo } from "@/lib/paises";
 
-// Logo de Effi Connect con los colores de Effi ERP: cuadro azul con las iniciales.
 export function Logo({ className = "" }: { className?: string }) {
+  // Logo de la empresa (apps/web/public/logo.png) sobre fondo blanco para que se vea en el menú azul y en modo oscuro.
   return (
-    <span
-      className={`inline-flex size-7 shrink-0 items-center justify-center rounded-lg bg-blue font-display text-[11px] font-extrabold tracking-tight text-white ring-1 ring-tint/10 ${className}`}
+    // eslint-disable-next-line @next/next/no-img-element
+    <img
+      src="/logo.png"
+      alt=""
       aria-hidden
-    >
-      EC
-    </span>
+      className={`size-11 shrink-0 rounded-lg bg-white object-contain p-0.5 ring-1 ring-tint/10 ${className}`}
+    />
   );
 }
 
