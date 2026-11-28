@@ -9,6 +9,7 @@ import { hoyBogota, rangosRapidos, sumarDias } from "@/lib/filtros";
 import { COLOR_ESTADO } from "./charts";
 import { RedNeuronal, type RedNeuronalApi } from "./red-neuronal";
 import { MapaNeuronal, type MapaApi } from "./mapa-neuronal";
+import { Logo } from "./ui";
 import { SelectorFechas, etiquetaRango } from "./selector-fechas";
 
 // ⚡ En vivo: la operación como un "segundo cerebro" con el proceso completo de la empresa. Alrededor de cada país:
@@ -78,18 +79,22 @@ const q = (n: number) => Math.round(n * 100) / 100;
 // círculo en el orden de las banderas.
 const ANGULO: Record<string, number> = { TIENDA_CO: -Math.PI / 2, TIENDA_GT: 0, TIENDA_CR: Math.PI / 2, TIENDA_EC: Math.PI };
 
-// Con una tienda: el proceso de izquierda a derecha, como una línea (país → órdenes → remisiones → guías generadas →
-// estados en abanico). Con varias: el logo al centro, los países en cruz y su proceso en arco alrededor de cada uno.
+// Con una tienda: el país al centro; órdenes, remisiones y guías generadas en columna a la izquierda; en tránsito,
+// en oficina y novedad en columna a la derecha; devolución abajo a la izquierda y entregada abajo a la derecha.
+const LUGAR_SOLA: Record<string, { x: number; y: number }> = {
+  ORDEN: { x: 245, y: 235 }, REMISION: { x: 245, y: 395 }, GENERADA: { x: 245, y: 555 },
+  EN_TRANSITO: { x: 755, y: 235 }, EN_OFICINA: { x: 755, y: 395 }, NOVEDAD: { x: 755, y: 555 },
+  DEVOLUCION: { x: 395, y: 660 }, ENTREGADO: { x: 605, y: 660 },
+};
+
+// Con una tienda: ver LUGAR_SOLA (el país al centro, el proceso alrededor). Con varias: el logo al centro, los países en cruz y su proceso en arco alrededor de cada uno.
 function geometria(cuentas: string[]) {
   const sola = cuentas.length === 1;
   const paises = cuentas.map((c, i) => {
     const a = cuentas.length <= 4 && ANGULO[c] != null ? ANGULO[c] : -Math.PI / 2 + (2 * Math.PI * i) / cuentas.length;
     if (sola) {
-      const linea = [250, 405, 560];
-      const estados = NODOS.map((n, j) => j < ETAPAS.length
-        ? { ...n, x: linea[j], y: CY }
-        : { ...n, x: 830, y: q(CY + (j - ETAPAS.length - 2) * 140) });
-      return { cuenta: c, x: 95, y: CY, estados };
+      const estados = NODOS.map((n) => ({ ...n, ...LUGAR_SOLA[n.id] }));
+      return { cuenta: c, x: CX, y: 395, estados };
     }
     const x = q(CX + Math.cos(a) * 300), y = q(CY + Math.sin(a) * 225);
     const estados = NODOS.map((n, j) => {
@@ -432,8 +437,14 @@ export function EnVivo({ cuentas: TIENDAS, logo }: { cuentas: string[]; logo: st
                 colores={Object.fromEntries([...ETAPAS.map((e) => [e.id, e.color]), ...ESTADOS.map((e) => [e.id, COLOR_ESTADO[e.id]])])} />
             </div>
           ) : (
-          <div className={entrando ? "zoom-pais" : ""}
+          <div className={`relative ${entrando ? "zoom-pais" : ""}`}
             style={entrando ? { transformOrigin: `${(entrando.x / ANCHO) * 100}% ${(entrando.y / ALTO) * 100}%` } : undefined}>
+          {geo.sola && (
+            // Arriba, el logo de la empresa: es la operación de la sociedad.
+            <div className="pointer-events-none absolute inset-x-0 top-3 z-10 flex justify-center">
+              <Logo className="size-14 sm:size-20 shadow-[0_0_24px_rgba(120,160,255,0.45)]" />
+            </div>
+          )}
           <RedNeuronal ref={red} ancho={ANCHO} alto={ALTO} centro={geo.sola ? null : { x: CX, y: CY }} total={suma()} maxNodo={maxNodo} logo={logo}
             onPais={entrarMapa}
             paises={geo.paises.map((p) => ({
