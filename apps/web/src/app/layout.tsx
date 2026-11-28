@@ -13,7 +13,7 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: "#0b3d24",
+  themeColor: "#00164e",
 };
 
 // Pone el tema guardado (o el del sistema) antes de pintar, para que no parpadee de claro a oscuro.
