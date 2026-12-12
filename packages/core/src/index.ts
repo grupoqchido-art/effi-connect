@@ -4,3 +4,4 @@ export * from './novedades.ts';
 export * from './wallet.ts';
 export * from './paises.ts';
 export { normalizar } from './texto.ts';
+export * from './direcciones.ts';

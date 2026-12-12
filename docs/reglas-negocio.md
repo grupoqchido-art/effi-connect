@@ -68,3 +68,18 @@ Países sin datos reales (Costa Rica, Honduras, cualquiera nuevo) usan los umbra
 - **Rankings:** clientes por guías, venta y efectividad; productos por unidades y venta; % de devolución por cliente y por producto.
 - **Fulfillment:** quién lo paga se decide por la dirección del remitente, no por el nombre del proveedor.
 - Una organización puede ser tienda y proveeduría a la vez: el tablero muestra cada rol por separado y un consolidado.
+
+## 7. Corte de guías de Colombia (`direcciones.ts`, función `guias-corte`)
+
+Fase 1, en simulación: no se crea nada en Effi. Se revisan las remisiones vigentes sin guía de los últimos 30 días.
+
+- **Se retiene** (con el motivo exacto): "SIN RECAUDO" con saldo por cobrar; ciudad no reconocida; dirección que no
+  pasa el validador; mismo teléfono en dos remisiones pendientes (posible repetido).
+- **Dirección** (primera regla que aplica): vereda o corregimiento → no; recoger en oficina → válida sin placa y va solo
+  con esa transportadora ("cerca de la oficina" es referencia; "oficina 301" es una unidad); centro comercial + local;
+  vía + placa completa (vía, cruce y número) + barrio, referencia o unidad; edificio o conjunto exige apto, casa,
+  interior o local; manzana + casa o lote + barrio. Máximo 80 caracteres: se compacta la placa, se abrevia y se
+  conserva, en orden, nomenclatura, unidad, barrio y referencia. Si la unidad no cabe, no sale.
+- **Transportadora**: la que pidió el cliente (oficina o nombrada; Interrapidísimo gana si nombra dos) manda sobre todo;
+  luego ciudades fijas, Bogotá y Cundinamarca → Coordinadora; el resto → Envía.
+- Tope de 150 guías por corte; lo demás pasa al siguiente.
