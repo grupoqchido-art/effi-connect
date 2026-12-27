@@ -11,8 +11,10 @@ import { nombreMes } from "@/lib/finanzas-tipos";
 
 // Encabezado común de Control Financiero: pestañas, mes, tienda y hasta qué día van los datos.
 const PESTANAS = [
+  { href: "/control-financiero", nombre: "Resumen Gerencial" },
   { href: "/control-financiero/diario", nombre: "Proyección y Control Diario" },
   { href: "/control-financiero/gastos", nombre: "Gastos Fijos" },
+  { href: "/control-financiero/costeo", nombre: "Costeo y CPA" },
 ];
 
 export function MarcoFinanzas({ titulo, cuentas, cuenta, mes, corte, ayer }: {

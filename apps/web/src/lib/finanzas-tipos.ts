@@ -8,9 +8,10 @@ export const CANALES: { id: Canal; nombre: string }[] = [
 ];
 export type FilaMeta = MetaMes & { canalPauta: Canal | null };
 
-export type Indicador = "despacho" | "entrega" | "devolucion" | "pauta_web" | "pauta_mensajes" | "pauta_mixto" | "margen_bruto" | "gastos_fijos" | "reserva_caja";
+export type Indicador = "despacho" | "entrega" | "devolucion" | "pauta_web" | "pauta_mensajes" | "pauta_mixto" | "margen_bruto" | "gastos_fijos" | "reserva_caja" | "cumplimiento";
 export type Umbrales = Partial<Record<Indicador, Umbral>>;
 export const INDICADORES: { id: Indicador; nombre: string; sentido: Umbral["sentido"]; unidad: "pct" | "veces" }[] = [
+  { id: "cumplimiento", nombre: "Cumplimiento de la meta a la fecha", sentido: "mayor", unidad: "pct" },
   { id: "despacho", nombre: "Tasa de despacho", sentido: "mayor", unidad: "pct" },
   { id: "entrega", nombre: "Tasa de entrega", sentido: "mayor", unidad: "pct" },
   { id: "devolucion", nombre: "Devolución", sentido: "menor", unidad: "pct" },
@@ -31,6 +32,13 @@ export const CATEGORIAS: { id: string; nombre: string }[] = [
   { id: "impuestos", nombre: "Impuestos" }, { id: "operativos", nombre: "Operativos" }, { id: "administrativos", nombre: "Administrativos" }, { id: "otros", nombre: "Otros" },
 ];
 export const nombreCategoria = (id: string) => CATEGORIAS.find((c) => c.id === id)?.nombre ?? id;
+
+// Costeo de un producto (por pedido despachado). vigenteDesde: un costo nuevo es una fila nueva y los meses anteriores conservan el suyo.
+export type Producto = {
+  id: number; producto: string; sku: string | null; nombreEffi: string | null; precio: number; costo: number; empaque: number; flete: number; fleteDevolucion: number;
+  pctDevolucion: number; vigenteDesde: string; margenBruto: number; pctMargenBruto: number; cpaEquilibrio: number; cpaObjetivo: number | null;
+};
+export type SinCosto = { articulo: string; guias: number; unidades: number; precio: number | null; pctDevolucion: number | null; flete: number | null; fleteDevolucion: number | null };
 
 const MESES = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
 export const nombreMes = (mes: string) => `${MESES[Number(mes.slice(5, 7)) - 1]} ${mes.slice(0, 4)}`;

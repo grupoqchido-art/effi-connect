@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  acumularMes, corteDelMes, metaALaFecha, moverMes, proyectarMes, ritmoRequerido, semaforoFinanciero, type DiaFinanciero,
+  acumularMes, corteDelMes, costeoProducto, metaALaFecha, moverMes, proyectarMes, ritmoRequerido, semaforoFinanciero, utilidadMes, type DiaFinanciero,
 } from '../src/index.ts';
 
 const dia = (fecha: string, x: Partial<DiaFinanciero> = {}): DiaFinanciero => ({
@@ -44,5 +44,22 @@ describe('control financiero', () => {
     expect(ritmoRequerido(3100, 1000, '2026-03', '2026-03-10')).toBe(100);
     expect(ritmoRequerido(100, 200, '2026-03', '2026-03-10')).toBe(0);
     expect(ritmoRequerido(100, 0, '2026-03', '2026-03-31')).toBeNull();
+  });
+
+  it('utilidad confirmada con lo cerrado y estimada al cerrar todo', () => {
+    const r = {
+      tasaEntrega: 0.5, cargoEntrega: 10, cargoDevolucion: 20, ventaEntregada: 1000, costoProducto: 300, empaque: 50, cargosEntregas: 100, cargosDevoluciones: 50,
+      cargosEstimados: 0, procesoGuias: 4, procesoVenta: 400, procesoCosto: 120, procesoEmpaque: 20, sinCostoEntregadas: 0, sinCostoProceso: 0,
+    };
+    const u = utilidadMes(r, 200, 100);
+    expect(u.confirmada).toMatchObject({ costo: 350, fletes: 150, margenBruto: 500, pctMargenBruto: 0.5, utilidad: 200, pctUtilidad: 0.2 });
+    expect(u.estimada).toMatchObject({ ventaEntregada: 1200, costo: 430, fletes: 210, margenBruto: 560, utilidad: 260 });
+    expect(utilidadMes(r, 200, null).confirmada.utilidad).toBeNull();
+    expect(utilidadMes({ ...r, tasaEntrega: null }, 200, 100).estimada).toBeNull();
+    expect(utilidadMes({ ...r, tasaEntrega: null, procesoGuias: 0 }, 200, 100).estimada?.utilidad).toBe(200);
+  });
+
+  it('costeo: las mismas cifras que fin_costeo', () => {
+    expect(costeoProducto({ precio: 100, costo: 20, empaque: 5, flete: 15, fleteDevolucion: 10, pctDevolucion: 0.2 })).toEqual({ margenBruto: 60, pctMargenBruto: 0.6, cpaEquilibrio: 42 });
   });
 });

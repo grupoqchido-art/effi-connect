@@ -156,3 +156,78 @@ export function ritmoRequerido(meta: number | null, acumulado: number, mes: stri
   if (meta == null) return null;
   return quedan > 0 ? Math.max(0, meta - acumulado) / quedan : null;
 }
+
+/** Lo que devuelve fin_resultado: guías del mes hasta el corte, cruzadas con el costeo y el wallet. */
+export interface ResultadoGuias {
+  /** Entrega de las guías cerradas de los 60 días anteriores: se aplica a lo que sigue en proceso. */
+  tasaEntrega: number | null;
+  cargoEntrega: number;
+  cargoDevolucion: number;
+  ventaEntregada: number;
+  costoProducto: number;
+  empaque: number;
+  cargosEntregas: number;
+  cargosDevoluciones: number;
+  cargosEstimados: number;
+  procesoGuias: number;
+  procesoVenta: number;
+  procesoCosto: number;
+  procesoEmpaque: number;
+  sinCostoEntregadas: number;
+  sinCostoProceso: number;
+}
+
+export interface Utilidad {
+  ventaEntregada: number;
+  /** Mercancía entregada + empaque de lo despachado. */
+  costo: number;
+  fletes: number;
+  margenBruto: number;
+  pctMargenBruto: number | null;
+  pauta: number;
+  gastos: number | null;
+  utilidad: number | null;
+  pctUtilidad: number | null;
+}
+
+/**
+ * Confirmada: solo guías cerradas. Estimada: además lo que sigue en proceso, entregado a la tasa reciente.
+ * Las dos descuentan toda la pauta del mes y los gastos fijos completos; sin gastos no hay utilidad neta.
+ */
+export function utilidadMes(r: ResultadoGuias, pauta: number, gastos: number | null): { confirmada: Utilidad; estimada: Utilidad | null } {
+  const armar = (ventaEntregada: number, costo: number, fletes: number): Utilidad => {
+    const margenBruto = ventaEntregada - costo - fletes;
+    const utilidad = gastos == null ? null : margenBruto - pauta - gastos;
+    return { ventaEntregada, costo, fletes, margenBruto, pctMargenBruto: div(margenBruto, ventaEntregada), pauta, gastos, utilidad, pctUtilidad: div(utilidad, ventaEntregada) };
+  };
+  const venta = r.ventaEntregada, costo = r.costoProducto + r.empaque, fletes = r.cargosEntregas + r.cargosDevoluciones;
+  const confirmada = armar(venta, costo, fletes);
+  if (r.procesoGuias === 0) return { confirmada, estimada: confirmada };
+  const t = r.tasaEntrega;
+  if (t == null) return { confirmada, estimada: null };
+  return {
+    confirmada,
+    estimada: armar(venta + r.procesoVenta * t, costo + r.procesoCosto * t + r.procesoEmpaque,
+      fletes + r.procesoGuias * (t * r.cargoEntrega + (1 - t) * r.cargoDevolucion)),
+  };
+}
+
+export interface CostosProducto {
+  precio: number;
+  costo: number;
+  empaque: number;
+  flete: number;
+  /** Lo que cobran de más cuando el pedido vuelve. */
+  fleteDevolucion: number;
+  pctDevolucion: number;
+}
+
+/** Vista previa mientras se escribe: las mismas fórmulas de fin_costeo. */
+export function costeoProducto(p: CostosProducto) {
+  const margenBruto = p.precio - p.costo - p.empaque - p.flete;
+  return {
+    margenBruto,
+    pctMargenBruto: div(margenBruto, p.precio),
+    cpaEquilibrio: (1 - p.pctDevolucion) * (p.precio - p.costo) - p.empaque - p.flete - p.pctDevolucion * p.fleteDevolucion,
+  };
+}

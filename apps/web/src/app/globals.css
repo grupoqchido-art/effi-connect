@@ -17,6 +17,11 @@
   --green: #0e7f49;
   --amber: #b86e00;
   --red: #d22f40;
+  /* Gráficos de Control Financiero: venta bruta → despachada → entregada (un azul por paso) y pauta. */
+  --fin-1: #7aa7e8;
+  --fin-2: #2d6ccc;
+  --fin-3: #01388c;
+  --fin-4: #c2478f;
   --tint: #0b1a3f; /* sombreado de filas, botones suaves y barras vacías */
   --sombra: 0 1px 2px rgb(11 26 63 / 0.06), 0 4px 14px -6px rgb(11 26 63 / 0.10);
   color-scheme: light;
@@ -36,6 +41,10 @@
   --cyan: #2cb8e8;
   --green: #3ccf7e;
   --amber: #ffb547;
+  --fin-1: #3f6cb8;
+  --fin-2: #7eaaf2;
+  --fin-3: #cfe1ff;
+  --fin-4: #d55181;
   --red: #ff5a6a;
   --tint: #ffffff;
   --sombra: 0 1px 0 rgb(255 255 255 / 0.03) inset, 0 12px 28px -18px rgb(0 0 0 / 0.7);

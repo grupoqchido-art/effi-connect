@@ -93,3 +93,6 @@ Fase 1, en simulación: no se crea nada en Effi. Se revisan las remisiones vigen
 - **CPA de equilibrio** (por pedido despachado) = (1 − % devolución) × (precio − costo) − empaque − flete − % devolución × flete de devolución.
 - **CPA objetivo** = CPA de equilibrio − (1 − % devolución) × precio × (gastos fijos ÷ venta entregada meta + % margen neto meta).
 - Metas, umbrales, gastos y costos viven en la base y se editan en el panel; nunca en el código.
+- **Costo de una guía:** su contenido (`2 * ARTICULO. `) se busca en el costeo vigente en su mes, primero con la cantidad (combo con costo propio) y luego por unidad. Si falta el costo de un artículo, la guía queda "sin costo" y la utilidad se marca incompleta.
+- **Utilidad confirmada** = venta entregada − mercancía entregada − empaque − cargos del wallet de las guías cerradas − toda la pauta del mes − gastos fijos del mes. Una devolución no gasta mercancía. Si el wallet aún no cobra una guía cerrada, se usa el cargo promedio de las de su tipo en 60 días.
+- **Utilidad estimada** = además, lo que sigue en proceso entregado a la tasa de las guías cerradas de los últimos 60 días.

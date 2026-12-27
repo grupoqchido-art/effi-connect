@@ -1,9 +1,9 @@
 import "server-only";
 import { cache } from "react";
-import { corteDelMes, diaAnterior, type DiaFinanciero, type MetaMes, type Umbral } from "@effi-connect/core";
+import { corteDelMes, diaAnterior, type DiaFinanciero, type MetaMes, type ResultadoGuias, type Umbral } from "@effi-connect/core";
 import { createClient, exigirModulo } from "@/lib/supabase/server";
 import { hoyBogota } from "@/lib/filtros";
-import type { FilaMeta, Gasto, Indicador, Umbrales } from "@/lib/finanzas-tipos";
+import type { FilaMeta, Gasto, Indicador, Producto, SinCosto, Umbrales } from "@/lib/finanzas-tipos";
 
 // Control Financiero trabaja con una tienda de Colombia y un mes: ?c=TIENDA_CO&m=2026-10. Si se llega desde otra pantalla
 // con un periodo elegido (?h=), se abre el mes de ese periodo; sin nada, el mes de ayer (el último día cerrado).
@@ -71,3 +71,40 @@ export const gastosDeFinanzas = cache(async (cuenta: string, mes: string): Promi
 
 // Suma de los gastos registrados; null si el mes no tiene ninguno (no es lo mismo que cero).
 export const totalGastos = (gastos: Gasto[]) => (gastos.length ? gastos.reduce((a, g) => a + g.monto, 0) : null);
+
+// Gastos fijos que se descuentan: los presupuestados en la meta o, si están vacíos, los registrados.
+export const gastosDelMes = (meta: FilaMeta | null, gastos: Gasto[]) => meta?.gastosPresupuestados ?? totalGastos(gastos);
+
+export const resultadoDeFinanzas = cache(async (cuenta: string, mes: string, corte: string | null): Promise<{ resultado: ResultadoGuias | null; error: string | null }> => {
+  if (!corte) return { resultado: null, error: null };
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("fin_resultado", { p_cuenta: cuenta, p_mes: `${mes}-01`, p_corte: corte });
+  const r = data as Record<string, unknown> | null;
+  if (!r) return { resultado: null, error: error?.message ?? null };
+  return {
+    error: null,
+    resultado: {
+      tasaEntrega: num(r.tasa_entrega), cargoEntrega: n0(r.cargo_entrega), cargoDevolucion: n0(r.cargo_devolucion), ventaEntregada: n0(r.venta_entregada),
+      costoProducto: n0(r.costo_producto), empaque: n0(r.empaque), cargosEntregas: n0(r.cargos_entregas), cargosDevoluciones: n0(r.cargos_devoluciones),
+      cargosEstimados: n0(r.cargos_estimados), procesoGuias: n0(r.proceso_guias), procesoVenta: n0(r.proceso_venta), procesoCosto: n0(r.proceso_costo),
+      procesoEmpaque: n0(r.proceso_empaque), sinCostoEntregadas: n0(r.sin_costo_entregadas), sinCostoProceso: n0(r.sin_costo_proceso),
+    },
+  };
+});
+
+export async function costeoDeFinanzas(cuenta: string, mes: string): Promise<{ productos: Producto[]; sinCosto: SinCosto[]; error: string | null }> {
+  const supabase = await createClient();
+  const p = { p_cuenta: cuenta, p_mes: `${mes}-01` };
+  const [a, b] = await Promise.all([supabase.rpc("fin_costeo", p), supabase.rpc("fin_sin_costo", p)]);
+  return {
+    error: a.error?.message ?? b.error?.message ?? null,
+    productos: ((a.data ?? []) as Record<string, unknown>[]).map((r) => ({
+      id: n0(r.id), producto: String(r.producto), sku: (r.sku as string | null) ?? null, nombreEffi: (r.nombre_effi as string | null) ?? null, precio: n0(r.precio_venta),
+      costo: n0(r.costo), empaque: n0(r.empaque), flete: n0(r.flete), fleteDevolucion: n0(r.flete_devolucion), pctDevolucion: n0(r.pct_devolucion),
+      vigenteDesde: String(r.vigente_desde), margenBruto: n0(r.margen_bruto), pctMargenBruto: n0(r.pct_margen_bruto), cpaEquilibrio: n0(r.cpa_equilibrio), cpaObjetivo: num(r.cpa_objetivo),
+    })),
+    sinCosto: ((b.data ?? []) as Record<string, unknown>[]).map((r) => ({
+      articulo: String(r.articulo), guias: n0(r.guias), unidades: n0(r.unidades), precio: num(r.precio), pctDevolucion: num(r.pct_devolucion), flete: num(r.flete), fleteDevolucion: num(r.flete_devolucion),
+    })),
+  };
+}

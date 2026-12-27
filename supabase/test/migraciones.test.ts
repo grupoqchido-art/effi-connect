@@ -912,6 +912,44 @@ describe('migraciones de Supabase', () => {
       expect((await como(otroModulo, () => db.query("select * from public.fin_costeo('FIN_CO', '2026-03-01')"))).rows).toEqual([]);
     });
 
+    it('fin_articulos separa los artículos de una guía', async () => {
+      const r = await db.query("select cantidad, articulo from public.fin_articulos('2 * Crema 1.5 oz. 1 * GOTAS x 10ML. ')");
+      expect(r.rows).toEqual([{ cantidad: 2, articulo: 'Crema 1.5 oz' }, { cantidad: 1, articulo: 'GOTAS x 10ML' }]);
+      expect((await db.query("select * from public.fin_articulos(null)")).rows).toEqual([]);
+    });
+
+    it('fin_resultado: utilidad con costeo y wallet; fin_sin_costo avisa lo que falta', async () => {
+      await db.exec(`
+        insert into public.effi_guias (cuenta, empresa, sucursal, id, guia, fecha_trans, est_guia_efficommerce, valor_recaudo, vigente, contenido) values
+          ('FIN_CO', 90, 1, 21, 'R1', '2026-06-05T15:00:00Z', 4, 100, true, '1 * Gotas. '),
+          ('FIN_CO', 90, 1, 22, 'R2', '2026-06-05T15:00:00Z', 4, 180, true, '2 * GOTAS.'),
+          ('FIN_CO', 90, 1, 23, 'R3', '2026-06-06T15:00:00Z', 4, 150, true, '1 * Gotas. 1 * Crema. '),
+          ('FIN_CO', 90, 1, 24, 'R4', '2026-06-06T15:00:00Z', 5, 100, true, '1 * Gotas. '),
+          ('FIN_CO', 90, 1, 25, 'R5', '2026-06-07T15:00:00Z', 2, 300, true, '3 * Gotas. '),
+          ('FIN_CO', 90, 1, 26, 'R6', '2026-06-20T15:00:00Z', 2, 900, true, '1 * Gotas. ');
+        insert into public.effi_wallet (cuenta, id, fecha_trans, t_movimiento, valor, vigente, guia_inicial) values
+          ('FIN_CO', 21, '2026-06-08T15:00:00Z', 1, 100, true, 'R1'), ('FIN_CO', 22, '2026-06-08T15:00:00Z', 7, -10, true, 'R1'),
+          ('FIN_CO', 23, '2026-06-08T15:00:00Z', 7, -20, true, 'R2'), ('FIN_CO', 24, '2026-06-08T15:00:00Z', 7, -10, true, 'R4'),
+          ('FIN_CO', 25, '2026-06-08T15:00:00Z', 9, -5, true, 'R4');
+        refresh materialized view public.effi_mv_guia_wallet;`);
+      await como(socio, () => db.exec(`
+        insert into public.fin_productos_costeo (cuenta, producto, nombre_effi, precio_venta, costo, empaque, vigente_desde) values
+          ('FIN_CO', 'Gotas', null, 100, 30, 2, '2000-01-01'), ('FIN_CO', 'Gotas x 2', '2 * gotas', 180, 50, 3, '2000-01-01'),
+          ('FIN_CO', 'Gotas', null, 100, 999, 2, '2026-07-01');`));
+      const q = async (u: string) => (await como(u, () => db.query<{ r: Record<string, number> | null }>("select public.fin_resultado('FIN_CO', '2026-06-01', '2026-06-10') r"))).rows[0]?.r ?? null;
+      // R3 lleva Crema, sin costo: no suma costo y su flete se estima con el promedio de entregadas (15).
+      expect(await q(lector)).toEqual({
+        tasa_entrega: 0.75, cargo_entrega: 15, cargo_devolucion: 15, venta_entregada: 430, costo_producto: 80, empaque: 9,
+        cargos_entregas: 45, cargos_devoluciones: 15, cargos_estimados: 1, proceso_guias: 1, proceso_venta: 300, proceso_costo: 90, proceso_empaque: 2,
+        sin_costo_entregadas: 1, sin_costo_proceso: 0,
+      });
+      expect([await q(otroModulo), await q(sinAcceso)]).toEqual([null, null]);
+      const falta = await como(lector, () => db.query("select articulo, guias::int, unidades::int from public.fin_sin_costo('FIN_CO', '2026-06-01')"));
+      expect(falta.rows).toEqual([{ articulo: 'Crema', guias: 1, unidades: 1 }]);
+      expect((await como(otroModulo, () => db.query("select * from public.fin_sin_costo('FIN_CO', '2026-06-01')"))).rows).toEqual([]);
+      await expect(como(lector, () => db.query("select * from public.fin_guias_costo('FIN_CO', '2026-06-01', '2026-06-10')"))).rejects.toThrow(/permission denied/);
+    });
+
     it('los umbrales deben ser coherentes con su sentido', async () => {
       const poner = (s: string, v: number, a: number) => como(socio, () => db.query(
         "insert into public.fin_umbrales (cuenta, indicador, sentido, verde, amarillo) values ('FIN_CO', 'despacho', $1, $2, $3)", [s, v, a]));
