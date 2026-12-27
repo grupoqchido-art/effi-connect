@@ -446,6 +446,28 @@ describe('migraciones de Supabase', () => {
       expect(r.rows[0]!.u).toBe('2026-10-22 08:30');
     });
 
+    it('cada cambio del historial actualiza el estado de la guía, aunque llegue en desorden', async () => {
+      const h = (fecha: string, est: number, inicial = 1) => ({
+        id: 1, sucursal: 1, fecha_hist_est: fecha, guia_inicial_adicional: inicial, est_guia_new: est, estado_new: `E${est}`,
+        est_guia_new_efficommerce: est, estado_new_efficommerce: `G${est}`, guia: '9001' });
+      const estado = async () => (await db.query<{ e: number; t: string; f: string | null }>(
+        `select est_guia_efficommerce e, estado_efficommerce t, to_char(fecha_estado_final at time zone 'UTC', 'MM-DD') f from public.effi_guias where cuenta = 'TIENDA_ING'`)).rows[0];
+      await ingest('hist', [h('2026-10-23 08:00:00', 2)]);
+      expect(await estado()).toEqual({ e: 2, t: 'G2', f: null });
+      await ingest('hist', [h('2026-10-25 08:00:00', 5), h('2026-10-26 08:00:00', 2, 0)]); // la guía de devolución no cambia la inicial
+      expect(await estado()).toEqual({ e: 5, t: 'G5', f: '10-25' });
+      await ingest('hist', [h('2026-10-24 08:00:00', 3)]); // más viejo: no retrocede
+      expect(await estado()).toEqual({ e: 5, t: 'G5', f: '10-25' });
+    });
+
+    it('la relectura de guías se encola una sola vez por cuenta activa', async () => {
+      const pendientes = async () => (await db.query<{ n: number }>(
+        "select count(*)::int n from public.effi_sync_jobs where cuenta = 'TIENDA_ING' and recurso = 'guias' and estado = 'pendiente'")).rows[0]!.n;
+      await db.exec('select public.effi_releer_guias(); select public.effi_releer_guias();');
+      expect(await pendientes()).toBe(1);
+      await db.exec("delete from public.effi_sync_jobs where recurso = 'guias' and estado = 'pendiente'");
+    });
+
     it('guarda wallet y novedades, y rechaza recursos o cuentas desconocidas', async () => {
       expect(await ingest('wallet', [{ id: 77, t_movimiento: 1, tipo_movimiento: 'Recaudo de venta', valor: '89900.00', guia_inicial: '9001', fecha_trans: '2026-10-23 10:00:00' }])).toBe(1);
       expect(await ingest('novedades_2', [{ id: 5, empresa: 555, guia: '9001', estado_novedad: 'Abierta' }])).toBe(1);
