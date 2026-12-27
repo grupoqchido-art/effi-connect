@@ -21,7 +21,7 @@ export function LoginForm() {
 
   useEffect(() => {
     // Mientras no exista el dueño, se ofrece crear su cuenta (el primer usuario queda como dueño).
-    createClient().rpc("app_hay_owner").then(({ data }) => setHayOwner(data !== false));
+    createClient().rpc("app_hay_dueno").then(({ data }) => setHayOwner(data !== false));
     try {
       const guardado = localStorage.getItem(LLAVE_CORREO);
       if (guardado) setEmail(guardado);

@@ -690,6 +690,88 @@ describe('migraciones de Supabase', () => {
     });
   });
 
+  describe('contrato entre el panel y la base', () => {
+    const WEB = fileURLToPath(new URL('../../apps/web/src', import.meta.url));
+    const fuentes = (readdirSync(WEB, { recursive: true }) as string[])
+      .filter((f) => /\.tsx?$/.test(f))
+      .map((f) => readFileSync(join(WEB, f), 'utf8'))
+      .join('\n');
+    const nombres = (re: RegExp) => [...new Set([...fuentes.matchAll(re)].map((m) => m[1]!))].sort();
+
+    it('toda función que llama el panel existe', async () => {
+      const usadas = nombres(/\.rpc\(\s*["']([a-z_]+)["']/g);
+      expect(usadas.length).toBeGreaterThan(40);
+      const r = await db.query<{ f: string }>(
+        "select distinct p.proname as f from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public'",
+      );
+      const hay = new Set(r.rows.map((x) => x.f));
+      expect(usadas.filter((f) => !hay.has(f))).toEqual([]);
+    });
+
+    it('toda tabla o vista que lee el panel existe', async () => {
+      const usadas = nombres(/\.from\(\s*["']([a-z_]+)["']/g);
+      const r = await db.query<{ t: string }>(
+        "select c.relname as t from pg_class c join pg_namespace n on n.oid = c.relnamespace where n.nspname = 'public' and c.relkind in ('r', 'v')",
+      );
+      const hay = new Set(r.rows.map((x) => x.t));
+      expect(usadas.filter((t) => !hay.has(t))).toEqual([]);
+    });
+
+    it('el feed trae las columnas que pide el panel, incluidos los filtros', async () => {
+      const feed = readFileSync(join(WEB, 'components/feed.tsx'), 'utf8');
+      const pedidas = feed.match(/\.select\("([a-z_,]+)"\)/)![1]!.split(',');
+      const filtros = [...feed.matchAll(/\.(?:in|gte|order)\("([a-z_]+)"/g)].map((m) => m[1]!);
+      const r = await db.query<{ c: string }>(
+        "select column_name as c from information_schema.columns where table_schema = 'public' and table_name = 'v_feed_estados'",
+      );
+      const hay = new Set(r.rows.map((x) => x.c));
+      expect([...pedidas, ...filtros].filter((c) => !hay.has(c))).toEqual([]);
+    });
+  });
+
+  describe('saneamiento del panel', () => {
+    const dueno = '00000000-0000-0000-0000-000000000001';
+    const soloNovedades = '00000000-0000-0000-0000-000000000011';
+    const conResumen = '00000000-0000-0000-0000-000000000012';
+
+    it('v_feed_estados: "pagada" solo sale para quien ve dinero o datos de la cuenta', async () => {
+      await db.exec(`
+        insert into public.effi_guias (cuenta, empresa, sucursal, id, guia, fecha_trans, est_guia_efficommerce, fecha_recaudo)
+          values ('T_MOD', 3, 1, 900, 'G900', now(), 4, now());
+        insert into public.effi_guia_estados (cuenta, empresa, sucursal, id_guia, fecha_hist_est, guia_inicial_adicional, est_guia_new, est_guia_new_efficommerce, guia)
+          values ('T_MOD', 3, 1, 900, now(), false, 4, 4, 'G900');`);
+      const q = () => db.query<{ e: number; p: boolean }>(
+        "select est_guia_new_efficommerce as e, pagada as p from public.v_feed_estados where guia = 'G900'");
+      expect((await como(conResumen, q)).rows).toEqual([{ e: 4, p: true }]);
+      expect((await como(soloNovedades, q)).rows).toEqual([{ e: 4, p: false }]);
+      await db.exec("delete from public.effi_guia_estados where guia = 'G900'; delete from public.effi_guias where guia = 'G900'");
+    });
+
+    it('app_ultimo_sync: solo cuenta las cuentas visibles y anon no la ejecuta', async () => {
+      await db.exec("insert into public.effi_sync_state (cuenta, recurso, ultimo_ok) values ('T_MOD', 'guias', '2026-12-01T00:00:00Z'), ('T_UNO', 'guias', '2026-12-05T00:00:00Z')");
+      const q = () => db.query<{ f: string | null }>("select to_char(public.app_ultimo_sync() at time zone 'UTC', 'YYYY-MM-DD') as f");
+      expect((await como(conResumen, q)).rows[0]!.f).toBe('2026-12-01');
+      expect((await como(dueno, q)).rows[0]!.f).toBe('2026-12-05');
+      expect((await como(null, q)).rows[0]!.f).toBeNull();
+      const r = await db.query<{ ok: boolean }>("select has_function_privilege('anon', 'public.app_ultimo_sync()', 'execute') as ok");
+      expect(r.rows[0]!.ok).toBe(false);
+      await db.exec("delete from public.effi_sync_state where cuenta in ('T_MOD', 'T_UNO')");
+    });
+
+    it('la TRM del mes se promedia desde la diaria y respeta lo puesto a mano', async () => {
+      await db.exec(`
+        insert into public.app_trm_mes (mes, usd_cop, gtq_cop) values ('2026-01-01', 1000, 100);
+        insert into public.app_trm_dia (fecha, usd_cop, usd_gtq) values ('2026-01-10', 4000, 8), ('2026-02-10', 4000, 8), ('2026-02-11', 4400, 8);`);
+      const r = await db.query<{ mes: string; usd: number; gtq: number; estimada: boolean }>(
+        "select to_char(mes, 'YYYY-MM') as mes, usd_cop::float as usd, gtq_cop::float as gtq, estimada from public.app_trm_mes order by mes");
+      expect(r.rows).toEqual([
+        { mes: '2026-01', usd: 1000, gtq: 100, estimada: false },
+        { mes: '2026-02', usd: 4200, gtq: 525, estimada: false },
+      ]);
+      await db.exec('delete from public.app_trm_dia; delete from public.app_trm_mes');
+    });
+  });
+
   describe('permisos de la API sin depender de la configuración del proyecto', () => {
     it('las tablas de public quedan accesibles a authenticated (el acceso real lo decide RLS)', async () => {
       const r = await db.query<{ sin: number }>(`
