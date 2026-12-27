@@ -772,6 +772,125 @@ describe('migraciones de Supabase', () => {
     });
   });
 
+  describe('Control Financiero', () => {
+    const dueno = '00000000-0000-0000-0000-000000000001';
+    const sinAcceso = '00000000-0000-0000-0000-000000000002';
+    const lector = '00000000-0000-0000-0000-000000000021';
+    const otroModulo = '00000000-0000-0000-0000-000000000022';
+    const socio = '00000000-0000-0000-0000-000000000023';
+    const socioAjeno = '00000000-0000-0000-0000-000000000024';
+    const tablas = ['fin_metas_mensuales', 'fin_umbrales', 'fin_control_diario', 'fin_gastos_mensuales', 'fin_productos_costeo'];
+    const ponerDia = (cuenta: string) =>
+      db.query("insert into public.fin_control_diario (cuenta, fecha, venta_bruta_cop, pauta_cop) values ($1, '2026-03-05', 1000, 100) returning cuenta", [cuenta]);
+
+    beforeAll(async () => {
+      await db.query(
+        "insert into auth.users (id, email) values ($1, 'fin1@example.com'), ($2, 'fin2@example.com'), ($3, 'fin3@example.com'), ($4, 'fin4@example.com')",
+        [lector, otroModulo, socio, socioAjeno],
+      );
+      await db.exec(`
+        insert into public.app_sociedades (nombre, tipo, orden) values ('Fin A', 'tiendas', 90), ('Fin B', 'tiendas', 91);
+        insert into public.effi_accounts (slug, nombre, tipo, pais, divisa, empresa_id, sociedad) values
+          ('FIN_CO', 'Fin CO', 'tienda', 'CO', 'COP', 90, 'Fin A'), ('FIN_EC', 'Fin EC', 'tienda', 'EC', 'USD', 91, 'Fin A');
+        update public.app_usuarios set rol = 'empleado', activo = true where user_id in ('${lector}', '${otroModulo}');
+        update public.app_usuarios set rol = 'socio', activo = true, sociedades = array['Fin A'] where user_id = '${socio}';
+        update public.app_usuarios set rol = 'socio', activo = true, sociedades = array['Fin B'] where user_id = '${socioAjeno}';
+        insert into public.app_permisos (user_id, cuenta, modulos) values
+          ('${lector}', 'FIN_CO', array['finanzas']), ('${otroModulo}', 'FIN_CO', array['resumen', 'dinero']);
+      `);
+    });
+
+    it('las tablas nacen vacías', async () => {
+      for (const t of tablas) expect((await db.query<{ n: number }>(`select count(*)::int n from public.${t}`)).rows[0]!.n).toBe(0);
+    });
+
+    it('solo dueño y socios de la sociedad escriben, y solo en Colombia', async () => {
+      expect((await como(socio, () => ponerDia('FIN_CO'))).rows).toHaveLength(1);
+      for (const u of [lector, otroModulo, socioAjeno, sinAcceso, null]) {
+        await expect(como(u, () => ponerDia('FIN_CO'))).rejects.toThrow(/row-level security/);
+      }
+      await expect(como(dueno, () => ponerDia('FIN_EC'))).rejects.toThrow(/row-level security/);
+      const cambio = (u: string) => como(u, () => db.query("update public.fin_control_diario set pauta_cop = 120 where cuenta = 'FIN_CO' returning actualizado_por"));
+      expect((await cambio(lector)).rows).toHaveLength(0);
+      expect((await cambio(dueno)).rows).toEqual([{ actualizado_por: dueno }]);
+      expect((await como(lector, () => db.query("delete from public.fin_control_diario where cuenta = 'FIN_CO' returning 1"))).rows).toHaveLength(0);
+    });
+
+    it('lee solo quien tiene el módulo en la cuenta', async () => {
+      const n = async (u: string | null) =>
+        (await como(u, () => db.query<{ n: number }>('select count(*)::int n from public.fin_control_diario'))).rows[0]!.n;
+      expect([await n(dueno), await n(socio), await n(lector)]).toEqual([1, 1, 1]);
+      expect([await n(otroModulo), await n(socioAjeno), await n(sinAcceso), await n(null)]).toEqual([0, 0, 0, 0]);
+      for (const t of tablas) {
+        const r = await db.query<{ a: boolean }>(`select has_table_privilege('anon', 'public.${t}', 'select') a`);
+        expect(r.rows[0]!.a).toBe(false);
+      }
+    });
+
+    it('copiar mes anterior: solo recurrentes, en pendiente y sin repetir', async () => {
+      await como(socio, () => db.exec(`
+        insert into public.fin_gastos_mensuales (cuenta, mes, categoria, concepto, monto_cop, estado, recurrente) values
+          ('FIN_CO', '2026-02-01', 'servicios', 'a', 10, 'pagado', true),
+          ('FIN_CO', '2026-02-01', 'nomina', 'b', 20, 'pagado', true),
+          ('FIN_CO', '2026-02-01', 'otros', 'c', 30, 'pagado', false),
+          ('FIN_CO', '2026-03-01', 'nomina', 'b', 25, 'pagado', true);`));
+      const copiar = (u: string) => como(u, () => db.query<{ n: number }>("select public.fin_copiar_gastos('FIN_CO', '2026-03-15') as n"));
+      await expect(copiar(lector)).rejects.toThrow(/Sin permiso/);
+      expect((await copiar(socio)).rows[0]!.n).toBe(1);
+      expect((await copiar(socio)).rows[0]!.n).toBe(0);
+      const r = await db.query("select concepto, monto_cop::int m, estado from public.fin_gastos_mensuales where mes = '2026-03-01' order by 1");
+      expect(r.rows).toEqual([{ concepto: 'a', m: 10, estado: 'pendiente' }, { concepto: 'b', m: 25, estado: 'pagado' }]);
+    });
+
+    it('fin_diario cruza lo digitado con las guías (por día local de creación) y el wallet', async () => {
+      await db.exec(`
+        insert into public.effi_guias (cuenta, empresa, sucursal, id, guia, fecha_trans, est_guia_efficommerce, valor_recaudo, valor_declarado, vigente) values
+          ('FIN_CO', 90, 1, 1, 'F1', '2026-03-05T15:00:00Z', 4, 100, 90, true),
+          ('FIN_CO', 90, 1, 2, 'F2', '2026-03-06T03:00:00Z', 5, 200, 0, true),
+          ('FIN_CO', 90, 1, 3, 'F3', '2026-03-05T15:00:00Z', 1, 0, 50, true),
+          ('FIN_CO', 90, 1, 4, 'F4', '2026-03-05T15:00:00Z', 7, 999, 0, true),
+          ('FIN_CO', 90, 1, 5, 'F5', '2026-03-05T15:00:00Z', 2, 999, 0, false),
+          ('FIN_CO', 90, 1, 6, 'F6', '2026-04-01T04:00:00Z', 9, 70, 0, true);
+        insert into public.effi_wallet (cuenta, id, fecha_trans, t_movimiento, valor, vigente) values
+          ('FIN_CO', 1, '2026-03-10T15:00:00Z', 1, 100, true), ('FIN_CO', 2, '2026-03-10T15:00:00Z', 1, 500, false),
+          ('FIN_CO', 3, '2026-03-10T15:00:00Z', 7, -20, true);`);
+      const q = () => db.query<Record<string, unknown>>(`
+        select to_char(fecha, 'DD') d, venta_bruta::int vb, pauta::int p, despachadas::int n, venta_despachada::int v, entregadas::int e,
+          devueltas::int dv, en_proceso::int pr, generadas::int g, en_oficina::int o, recaudo::int r
+        from public.fin_diario(null, '2026-03-20')`);
+      const f = (await como(lector, q)).rows;
+      expect(f).toHaveLength(31);
+      expect(f[4]).toEqual({ d: '05', vb: 1000, p: 120, n: 3, v: 350, e: 1, dv: 1, pr: 1, g: 1, o: 0, r: 0 });
+      expect(f[9]).toMatchObject({ d: '10', vb: null, p: null, n: 0, r: 100 });
+      expect(f[30]).toMatchObject({ d: '31', n: 1, v: 70, o: 1, pr: 1 });
+      expect((await como(otroModulo, q)).rows).toEqual([]);
+      expect((await como(sinAcceso, q)).rows).toEqual([]);
+    });
+
+    it('fin_costeo: márgenes y CPA con el costo vigente en el mes', async () => {
+      await como(socio, () => db.exec(`
+        insert into public.fin_productos_costeo (cuenta, producto, precio_venta, costo, empaque, flete, flete_devolucion, pct_devolucion, vigente_desde) values
+          ('FIN_CO', 'P', 100, 20, 5, 15, 10, 0.2, '2026-01-01'), ('FIN_CO', 'P', 100, 40, 5, 15, 10, 0.2, '2026-04-01');`));
+      const q = (mes: string) => como(lector, () => db.query<{ mb: number; pmb: number; eq: number; ob: number | null }>(
+        `select margen_bruto::float mb, pct_margen_bruto::float pmb, cpa_equilibrio::float eq, cpa_objetivo::float ob from public.fin_costeo('FIN_CO', '${mes}')`));
+      // 0.8 × (100 − 20) − 5 − 15 − 0.2 × 10 = 42; sin meta no hay objetivo.
+      expect((await q('2026-03-01')).rows).toEqual([{ mb: 60, pmb: 0.6, eq: 42, ob: null }]);
+      // Gastos del mes = 35; venta entregada meta = 1000 × 0.5 × 0.7 = 350 → 10 % + 15 % neto = 25 % de 80 = 20.
+      await como(socio, () => db.exec(
+        "insert into public.fin_metas_mensuales (cuenta, mes, meta_venta_bruta, pct_despacho, pct_entrega, pct_margen_neto) values ('FIN_CO', '2026-03-01', 1000, 0.5, 0.7, 0.15)"));
+      expect((await q('2026-03-01')).rows[0]!.ob).toBe(22);
+      expect((await q('2026-04-01')).rows).toEqual([{ mb: 40, pmb: 0.4, eq: 26, ob: null }]);
+      expect((await como(otroModulo, () => db.query("select * from public.fin_costeo('FIN_CO', '2026-03-01')"))).rows).toEqual([]);
+    });
+
+    it('los umbrales deben ser coherentes con su sentido', async () => {
+      const poner = (s: string, v: number, a: number) => como(socio, () => db.query(
+        "insert into public.fin_umbrales (cuenta, indicador, sentido, verde, amarillo) values ('FIN_CO', 'despacho', $1, $2, $3)", [s, v, a]));
+      await expect(poner('mayor', 0.1, 0.9)).rejects.toThrow(/check constraint/);
+      await poner('mayor', 0.9, 0.1);
+    });
+  });
+
   describe('permisos de la API sin depender de la configuración del proyecto', () => {
     it('las tablas de public quedan accesibles a authenticated (el acceso real lo decide RLS)', async () => {
       const r = await db.query<{ sin: number }>(`
