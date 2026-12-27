@@ -822,6 +822,13 @@ describe('migraciones de Supabase', () => {
       `);
     });
 
+    it('fin_contexto: solo tiendas de Colombia con el módulo, y quién puede editar', async () => {
+      const q = async (u: string) => (await como(u, () => db.query("select cuenta, editable from public.fin_contexto() where cuenta like 'FIN_%'"))).rows;
+      expect([await q(dueno), await q(socio)]).toEqual([[{ cuenta: 'FIN_CO', editable: true }], [{ cuenta: 'FIN_CO', editable: true }]]);
+      expect(await q(lector)).toEqual([{ cuenta: 'FIN_CO', editable: false }]);
+      expect([await q(otroModulo), await q(socioAjeno), await q(sinAcceso)]).toEqual([[], [], []]);
+    });
+
     it('las tablas nacen vacías', async () => {
       for (const t of tablas) expect((await db.query<{ n: number }>(`select count(*)::int n from public.${t}`)).rows[0]!.n).toBe(0);
     });
