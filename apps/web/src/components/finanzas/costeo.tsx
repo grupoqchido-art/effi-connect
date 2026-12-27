@@ -12,6 +12,8 @@ import { Aviso, Campo, CAMPO, CampoNumero, CampoPesos, Ventana } from "./campos"
 
 // Un producto nuevo vale para todos los meses; un cambio de costo, desde el mes que se está viendo.
 const SIEMPRE = "2000-01-01";
+// Productos sin costo a la vista (los de más guías); el resto se despliega.
+const VISIBLES = 6;
 type Borrador = Partial<Producto> & { producto: string };
 
 export function Costeo({ cuenta, mes, productos, sinCosto, umbral, editable }: {
@@ -22,18 +24,23 @@ export function Costeo({ cuenta, mes, productos, sinCosto, umbral, editable }: {
   const agregarDe = (s: SinCosto) => setForm({
     producto: s.articulo, nombreEffi: s.articulo, precio: s.precio ?? undefined, flete: s.flete ?? undefined, fleteDevolucion: s.fleteDevolucion ?? undefined, pctDevolucion: s.pctDevolucion ?? undefined,
   });
+  const filaSinCosto = (s: SinCosto) => (
+    <li key={s.articulo} className="flex items-center justify-between gap-3 py-2.5">
+      <div className="min-w-0"><div className="text-sm font-semibold break-words">{s.articulo}</div><div className="text-xs text-muted">{entero(s.guias)} {s.guias === 1 ? "guía" : "guías"} en los últimos 60 días</div></div>
+      {editable && <button type="button" onClick={() => agregarDe(s)} className="btn-primary shrink-0 px-3.5 py-2 text-xs">Poner costo</button>}
+    </li>
+  );
   return (
     <>
       {sinCosto.length > 0 && (
         <Panel titulo="Productos despachados sin costo" detalle="Mientras falte el costo, la utilidad sale más alta de lo real." className="mb-4 border-l-4 border-l-amber">
-          <ul className="divide-y divide-line">
-            {sinCosto.map((s) => (
-              <li key={s.articulo} className="flex items-center justify-between gap-3 py-2.5 first:pt-0 last:pb-0">
-                <div className="min-w-0"><div className="text-sm font-semibold break-words">{s.articulo}</div><div className="text-xs text-muted">{entero(s.guias)} {s.guias === 1 ? "guía" : "guías"} en los últimos 60 días</div></div>
-                {editable && <button type="button" onClick={() => agregarDe(s)} className="btn-primary shrink-0 px-3.5 py-2 text-xs">Poner costo</button>}
-              </li>
-            ))}
-          </ul>
+          <ul className="divide-y divide-line">{sinCosto.slice(0, VISIBLES).map(filaSinCosto)}</ul>
+          {sinCosto.length > VISIBLES && (
+            <details className="mt-2 border-t border-line pt-2">
+              <summary className="cursor-pointer py-2 text-sm text-blue-2">Ver {sinCosto.length - VISIBLES} más, con pocas guías</summary>
+              <ul className="divide-y divide-line">{sinCosto.slice(VISIBLES).map(filaSinCosto)}</ul>
+            </details>
+          )}
         </Panel>
       )}
       <Panel titulo="Productos" detalle="CPA de equilibrio: lo máximo que puedes pagar por pedido despachado sin perder. CPA objetivo: además deja libres los gastos fijos y el margen neto de la meta."
@@ -42,9 +49,9 @@ export function Costeo({ cuenta, mes, productos, sinCosto, umbral, editable }: {
           <TablaScroll>
             <thead>
               <tr>
-                <th className="sticky left-0 z-10 bg-panel">Producto</th><th className="text-right">Precio</th><th className="text-right">Costo</th><th className="text-right">Empaque</th>
-                <th className="text-right">Flete</th><th className="text-right">Devolución</th><th className="text-right">Margen bruto</th><th className="text-right">% margen</th>
-                <th className="text-right">CPA equilibrio</th><th className="text-right">CPA objetivo</th>
+                <th className="sticky left-0 z-10 bg-panel">Producto</th><th className="text-right!">Precio</th><th className="text-right!">Costo</th><th className="text-right!">Empaque</th>
+                <th className="text-right!">Flete</th><th className="text-right!">Devolución</th><th className="text-right!">Margen bruto</th><th className="text-right!">% margen</th>
+                <th className="text-right!">CPA equilibrio</th><th className="text-right!">CPA objetivo</th>
               </tr>
             </thead>
             <tbody>

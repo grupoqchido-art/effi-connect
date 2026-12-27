@@ -801,7 +801,7 @@ describe('migraciones de Supabase', () => {
     const otroModulo = '00000000-0000-0000-0000-000000000022';
     const socio = '00000000-0000-0000-0000-000000000023';
     const socioAjeno = '00000000-0000-0000-0000-000000000024';
-    const tablas = ['fin_metas_mensuales', 'fin_umbrales', 'fin_control_diario', 'fin_gastos_mensuales', 'fin_productos_costeo'];
+    const tablas = ['fin_metas_mensuales', 'fin_umbrales', 'fin_control_diario', 'fin_gastos_mensuales', 'fin_productos_costeo', 'fin_saldos'];
     const ponerDia = (cuenta: string) =>
       db.query("insert into public.fin_control_diario (cuenta, fecha, venta_bruta_cop, pauta_cop) values ($1, '2026-03-05', 1000, 100) returning cuenta", [cuenta]);
 
@@ -948,6 +948,36 @@ describe('migraciones de Supabase', () => {
       expect(falta.rows).toEqual([{ articulo: 'Crema', guias: 1, unidades: 1 }]);
       expect((await como(otroModulo, () => db.query("select * from public.fin_sin_costo('FIN_CO', '2026-06-01')"))).rows).toEqual([]);
       await expect(como(lector, () => db.query("select * from public.fin_guias_costo('FIN_CO', '2026-06-01', '2026-06-10')"))).rejects.toThrow(/permission denied/);
+    });
+
+    it('fin_saldos: escribe el socio y el lector solo mira', async () => {
+      const poner = () => db.query("insert into public.fin_saldos (cuenta, fecha, saldo_cop) values ('FIN_CO', '2026-06-10', 500) on conflict (cuenta, fecha) do update set saldo_cop = excluded.saldo_cop returning saldo_cop::int s");
+      await expect(como(lector, poner)).rejects.toThrow(/row-level security/);
+      expect((await como(socio, poner)).rows).toEqual([{ s: 500 }]);
+      expect((await como(lector, () => db.query('select cuenta from public.fin_saldos'))).rows).toHaveLength(1);
+      expect((await como(otroModulo, () => db.query('select cuenta from public.fin_saldos'))).rows).toEqual([]);
+    });
+
+    it('fin_flujo: movimientos del mes y lo que falta por cobrar por ventanas', async () => {
+      // Días contados desde hoy en Colombia: la función mira los últimos 90.
+      const hace = (d: number) => `(now() - interval '${d} days')`;
+      await db.exec(`
+        insert into public.effi_guias (cuenta, empresa, sucursal, id, guia, fecha_trans, est_guia_efficommerce, valor_recaudo, recaudo, vigente, contenido) values
+          ('FIN_CO', 90, 1, 41, 'Q1', ${hace(30)}, 4, 100, true, true, null), ('FIN_CO', 90, 1, 42, 'Q2', ${hace(25)}, 5, 100, true, true, null),
+          ('FIN_CO', 90, 1, 43, 'Q3', ${hace(20)}, 4, 300, true, true, null), ('FIN_CO', 90, 1, 44, 'Q4', ${hace(1)}, 2, 400, true, true, null),
+          ('FIN_CO', 90, 1, 45, 'Q5', ${hace(1)}, 2, 999, false, true, null);
+        insert into public.effi_wallet (cuenta, id, fecha_trans, t_movimiento, valor, vigente, guia_inicial) values
+          ('FIN_CO', 41, ${hace(20)}, 1, 100, true, 'Q1'), ('FIN_CO', 42, ${hace(20)}, 7, -10, true, 'Q1'), ('FIN_CO', 43, ${hace(20)}, 9, -20, true, 'Q2'),
+          ('FIN_CO', 44, '2026-07-10T15:00:00Z', 1, 700, true, null), ('FIN_CO', 45, '2026-07-11T15:00:00Z', 18, -500, true, null), ('FIN_CO', 46, '2026-07-11T15:00:00Z', 7, -30, true, null);
+        refresh materialized view public.effi_mv_guia_wallet;`);
+      const q = async (u: string) => (await como(u, () => db.query<{ r: Record<string, unknown> | null }>("select public.fin_flujo('FIN_CO', '2026-07-01') r"))).rows[0]?.r ?? null;
+      const r = (await q(lector))!;
+      expect(r).toMatchObject({ mes: { recaudo: 700, retiros: -500, cargos: -30 }, dias_pago: 10, tasa_entrega: 0.6667 });
+      expect(r.ventanas).toEqual([
+        { guias: 1, entregado: 300, en_proceso: 0, cargos: 10 }, { guias: 1, entregado: 0, en_proceso: 267, cargos: 13 },
+        { guias: 0, entregado: 0, en_proceso: 0, cargos: 0 }, { guias: 0, entregado: 0, en_proceso: 0, cargos: 0 },
+      ]);
+      expect([await q(otroModulo), await q(sinAcceso)]).toEqual([null, null]);
     });
 
     it('los umbrales deben ser coherentes con su sentido', async () => {

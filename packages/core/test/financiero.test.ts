@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  acumularMes, corteDelMes, costeoProducto, metaALaFecha, moverMes, proyectarMes, ritmoRequerido, semaforoFinanciero, utilidadMes, type DiaFinanciero,
+  acumularMes, columnasPyg, corteDelMes, costeoProducto, metaALaFecha, moverMes, proyectarMes, ritmoRequerido, semaforoFinanciero, utilidadMes, type DiaFinanciero,
 } from '../src/index.ts';
 
 const dia = (fecha: string, x: Partial<DiaFinanciero> = {}): DiaFinanciero => ({
@@ -61,5 +61,23 @@ describe('control financiero', () => {
 
   it('costeo: las mismas cifras que fin_costeo', () => {
     expect(costeoProducto({ precio: 100, costo: 20, empaque: 5, flete: 15, fleteDevolucion: 10, pctDevolucion: 0.2 })).toEqual({ margenBruto: 60, pctMargenBruto: 0.6, cpaEquilibrio: 42 });
+  });
+
+  it('PyG: cada columna cuadra de venta bruta a utilidad', () => {
+    const a = acumularMes([dia('2026-03-01', {
+      ventaBruta: 2000, pauta: 200, despachadas: 9, ventaDespachada: 1600, entregadas: 4, ventaEntregada: 1000, devueltas: 1, ventaDevuelta: 200, enProceso: 4, ventaEnProceso: 400,
+    })], '2026-03-01');
+    const u = utilidadMes({
+      tasaEntrega: 0.5, cargoEntrega: 10, cargoDevolucion: 20, ventaEntregada: 1000, costoProducto: 300, empaque: 50, cargosEntregas: 100, cargosDevoluciones: 50,
+      cargosEstimados: 0, procesoGuias: 4, procesoVenta: 400, procesoCosto: 120, procesoEmpaque: 20, sinCostoEntregadas: 0, sinCostoProceso: 0,
+    }, a.pauta, 100);
+    const p = proyectarMes({ ventaBruta: 3000, pctDespacho: 0.8, pctEntrega: 0.5, pctPauta: 0.1, pctMargenBruto: 0.5, pctMargenNeto: null, gastosPresupuestados: 100 }, null);
+    const c = columnasPyg(a, p, u);
+    expect(c.confirmado).toMatchObject({ canceladas: 400, devoluciones: 200, enProceso: 400, entregada: 1000, utilidad: 200 });
+    expect(c.estimado).toMatchObject({ devoluciones: 400, enProceso: null, entregada: 1200, utilidad: 260 });
+    expect(c.proyectado).toMatchObject({ canceladas: 600, devoluciones: 1200, entregada: 1200, costo: null, margenBruto: 600, utilidad: 200 });
+    for (const x of [c.confirmado, c.estimado]) {
+      expect(x.ventaBruta! - x.canceladas! - x.devoluciones! - (x.enProceso ?? 0) - x.costo! - x.fletes! - x.pauta! - x.gastos!).toBeCloseTo(x.utilidad!);
+    }
   });
 });

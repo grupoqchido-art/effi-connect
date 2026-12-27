@@ -3,7 +3,7 @@ import { cache } from "react";
 import { corteDelMes, diaAnterior, type DiaFinanciero, type MetaMes, type ResultadoGuias, type Umbral } from "@effi-connect/core";
 import { createClient, exigirModulo } from "@/lib/supabase/server";
 import { hoyBogota } from "@/lib/filtros";
-import type { FilaMeta, Gasto, Indicador, Producto, SinCosto, Umbrales } from "@/lib/finanzas-tipos";
+import type { FilaMeta, Flujo, Gasto, Indicador, Producto, Saldo, SinCosto, Umbrales } from "@/lib/finanzas-tipos";
 
 // Control Financiero trabaja con una tienda de Colombia y un mes: ?c=TIENDA_CO&m=2026-10. Si se llega desde otra pantalla
 // con un periodo elegido (?h=), se abre el mes de ese periodo; sin nada, el mes de ayer (el último día cerrado).
@@ -106,5 +106,22 @@ export async function costeoDeFinanzas(cuenta: string, mes: string): Promise<{ p
     sinCosto: ((b.data ?? []) as Record<string, unknown>[]).map((r) => ({
       articulo: String(r.articulo), guias: n0(r.guias), unidades: n0(r.unidades), precio: num(r.precio), pctDevolucion: num(r.pct_devolucion), flete: num(r.flete), fleteDevolucion: num(r.flete_devolucion),
     })),
+  };
+}
+
+export async function flujoDeFinanzas(cuenta: string, mes: string): Promise<{ flujo: Flujo | null; saldo: Saldo | null; error: string | null }> {
+  const supabase = await createClient();
+  const [f, s] = await Promise.all([
+    supabase.rpc("fin_flujo", { p_cuenta: cuenta, p_mes: `${mes}-01` }),
+    supabase.from("fin_saldos").select("fecha,saldo_cop").eq("cuenta", cuenta).order("fecha", { ascending: false }).limit(1).maybeSingle(),
+  ]);
+  const r = f.data as { saldo_wallet: number; mes: Record<string, number>; dias_pago: number | null; tasa_entrega: number; ventanas: { guias: number; entregado: number; en_proceso: number; cargos: number }[] } | null;
+  return {
+    error: f.error?.message ?? s.error?.message ?? null,
+    saldo: s.data ? { fecha: String(s.data.fecha), saldo: Number(s.data.saldo_cop) } : null,
+    flujo: r && {
+      saldoWallet: Number(r.saldo_wallet), mes: Object.fromEntries(Object.entries(r.mes).map(([k, v]) => [k, Number(v)])), diasPago: num(r.dias_pago), tasaEntrega: Number(r.tasa_entrega),
+      ventanas: r.ventanas.map((v) => ({ guias: Number(v.guias), entregado: Number(v.entregado), enProceso: Number(v.en_proceso), cargos: Number(v.cargos) })),
+    },
   };
 }

@@ -44,9 +44,9 @@ export function ControlDiario({ cuenta, mes, dias, ayer, metaVenta, umbralPauta,
           <thead>
             <tr>
               <th className="sticky left-0 z-10 bg-panel">Día</th>
-              <th className="text-right">Venta bruta</th><th className="text-right">Despachada</th><th className="text-right">Entregada</th>
-              <th className="text-right">Pauta</th><th className="text-right">% pauta</th>
-              <th className="text-right">Pauta acumulada</th><th className="text-right">% acumulado</th><th className="text-right">Cumplimiento</th><th>Notas</th>
+              <th className="text-right!">Venta bruta</th><th className="text-right!">Despachada</th><th className="text-right!">Entregada</th>
+              <th className="text-right!">Pauta</th><th className="text-right!">% pauta</th>
+              <th className="text-right!">Pauta acumulada</th><th className="text-right!">% acumulado</th><th className="text-right!">Cumplimiento</th><th>Notas</th>
             </tr>
           </thead>
           <tbody>

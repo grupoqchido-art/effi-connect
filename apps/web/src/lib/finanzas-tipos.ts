@@ -40,6 +40,11 @@ export type Producto = {
 };
 export type SinCosto = { articulo: string; guias: number; unidades: number; precio: number | null; pctDevolucion: number | null; flete: number | null; fleteDevolucion: number | null };
 
+// Flujo de caja: lo que se movió en el wallet en el mes (con signo) y lo que falta por cobrar, por ventanas de días.
+export type Ventana = { guias: number; entregado: number; enProceso: number; cargos: number };
+export type Flujo = { saldoWallet: number; mes: Record<string, number>; diasPago: number | null; tasaEntrega: number; ventanas: Ventana[] };
+export type Saldo = { fecha: string; saldo: number };
+
 const MESES = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
 export const nombreMes = (mes: string) => `${MESES[Number(mes.slice(5, 7)) - 1]} ${mes.slice(0, 4)}`;
 

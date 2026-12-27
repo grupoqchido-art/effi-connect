@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { useTransition } from "react";
+import { useEffect, useRef, useTransition } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { moverMes } from "@effi-connect/core";
 import { infoCuenta } from "@/lib/paises";
@@ -15,6 +15,7 @@ const PESTANAS = [
   { href: "/control-financiero/diario", nombre: "Proyección y Control Diario" },
   { href: "/control-financiero/gastos", nombre: "Gastos Fijos" },
   { href: "/control-financiero/costeo", nombre: "Costeo y CPA" },
+  { href: "/control-financiero/pyg", nombre: "PyG y Flujo de Caja" },
 ];
 
 export function MarcoFinanzas({ titulo, cuentas, cuenta, mes, corte, ayer }: {
@@ -24,6 +25,9 @@ export function MarcoFinanzas({ titulo, cuentas, cuenta, mes, corte, ayer }: {
   const router = useRouter();
   const sp = useSearchParams();
   const [cargando, start] = useTransition();
+  // En el celular las pestañas no caben: se corre la fila hasta la que está abierta.
+  const activa = useRef<HTMLAnchorElement>(null);
+  useEffect(() => { activa.current?.scrollIntoView({ inline: "center", block: "nearest" }); }, [path]);
   const con = (cambios: Record<string, string>) => {
     const p = new URLSearchParams();
     if (cuenta) p.set("c", cuenta);
@@ -44,7 +48,7 @@ export function MarcoFinanzas({ titulo, cuentas, cuenta, mes, corte, ayer }: {
         {PESTANAS.map((t) => {
           const on = path === t.href;
           return (
-            <Link key={t.href} href={`${t.href}?${con({})}`} aria-current={on ? "page" : undefined}
+            <Link key={t.href} ref={on ? activa : undefined} href={`${t.href}?${con({})}`} aria-current={on ? "page" : undefined}
               className={`shrink-0 rounded-full border px-3.5 py-2 text-sm ${on ? "border-blue bg-blue text-white font-semibold" : "border-line bg-panel text-muted hover:text-text"}`}>
               {t.nombre}
             </Link>

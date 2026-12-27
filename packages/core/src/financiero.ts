@@ -231,3 +231,37 @@ export function costeoProducto(p: CostosProducto) {
     cpaEquilibrio: (1 - p.pctDevolucion) * (p.precio - p.costo) - p.empaque - p.flete - p.pctDevolucion * p.fleteDevolucion,
   };
 }
+
+/** Una columna del estado de resultados. null = no se conoce o no aplica. */
+export interface ColumnaPyg {
+  ventaBruta: number | null;
+  canceladas: number | null;
+  despachada: number | null;
+  devoluciones: number | null;
+  enProceso: number | null;
+  entregada: number | null;
+  costo: number | null;
+  fletes: number | null;
+  margenBruto: number | null;
+  pauta: number | null;
+  gastos: number | null;
+  utilidad: number | null;
+}
+
+/** Proyectado (metas), confirmado (solo guías cerradas) y estimado (si cierra todo lo despachado). */
+export function columnasPyg(a: AcumuladoMes, p: ProyeccionMes | null, u: { confirmada: Utilidad; estimada: Utilidad | null }) {
+  const menos = (x: number | null | undefined, y: number | null | undefined) => (x == null || y == null ? null : x - y);
+  // Con días sin cargar la venta bruta está incompleta: no se puede saber cuánto se canceló.
+  const canceladas = a.diasSinCargar > 0 ? null : a.ventaBruta - a.ventaDespachada;
+  const real = (x: Utilidad | null, enProceso: number | null): ColumnaPyg => ({
+    ventaBruta: a.ventaBruta, canceladas, despachada: a.ventaDespachada,
+    devoluciones: x ? a.ventaDespachada - x.ventaEntregada - (enProceso ?? 0) : null, enProceso, entregada: x?.ventaEntregada ?? null,
+    costo: x?.costo ?? null, fletes: x?.fletes ?? null, margenBruto: x?.margenBruto ?? null, pauta: a.pauta, gastos: x?.gastos ?? null, utilidad: x?.utilidad ?? null,
+  });
+  const proyectado: ColumnaPyg = {
+    ventaBruta: p?.ventaBruta ?? null, canceladas: menos(p?.ventaBruta, p?.ventaDespachada), despachada: p?.ventaDespachada ?? null,
+    devoluciones: menos(p?.ventaDespachada, p?.ventaEntregada), enProceso: null, entregada: p?.ventaEntregada ?? null, costo: null, fletes: null,
+    margenBruto: p?.margenBruto ?? null, pauta: p?.pauta ?? null, gastos: p?.gastos ?? null, utilidad: p?.utilidad ?? null,
+  };
+  return { proyectado, confirmado: real(u.confirmada, a.ventaEnProceso), estimado: real(u.estimada, null) };
+}
