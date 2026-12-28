@@ -1,18 +1,21 @@
 "use client";
 
 import { useRef, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { readSheet } from "read-excel-file/browser";
 import Papa from "papaparse";
 import { FileUp, Loader2 } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
+import { infoCuenta } from "@/lib/paises";
+import { hoyBogota } from "@/lib/filtros";
 import { leerTabla, NOMBRE_TIPO, type Celda, type Lectura } from "@/lib/cargas";
 
 type Item = {
   key: string;
   archivo: File;
   lectura?: Lectura;
-  cuenta: string | null;
+  cuenta: string | null; // solo en venta bruta: la de Meta sale del país de cada fila
   error?: string;
   estado: "leido" | "subiendo" | "listo" | "error";
   avance: number;
@@ -26,13 +29,16 @@ async function leerArchivo(f: File): Promise<Lectura> {
   if (/\.csv$/i.test(f.name)) {
     const txt = (await f.text()).replace(/^﻿/, "");
     const { data } = Papa.parse<Celda[]>(txt, { skipEmptyLines: true });
-    return leerTabla(data);
+    return leerTabla(data, hoyBogota());
   }
-  if (/\.xlsx$/i.test(f.name)) return leerTabla((await readSheet(f)) as Celda[][]);
-  throw new Error("Solo se aceptan archivos .csv o .xlsx de Meta Ads.");
+  if (/\.xlsx$/i.test(f.name)) return leerTabla((await readSheet(f)) as Celda[][], hoyBogota());
+  throw new Error("Solo se aceptan archivos .csv o .xlsx.");
 }
 
-export function Cargador() {
+const faltaTienda = (x: Item) => x.lectura?.tipo === "venta_bruta_diaria" && !x.cuenta;
+
+// tiendas: las de Colombia que el dueño puede editar; activa: la que está elegida en el panel (?c=), si es una sola.
+export function Cargador({ tiendas, activa }: { tiendas: string[]; activa: string | null }) {
   const router = useRouter();
   const input = useRef<HTMLInputElement>(null);
   const [items, setItems] = useState<Item[]>([]);
@@ -47,7 +53,7 @@ export function Cargador() {
         const key = `${archivo.name}-${archivo.size}-${archivo.lastModified}`;
         try {
           const lectura = await leerArchivo(archivo);
-          return { key, archivo, lectura, cuenta: lectura.cuenta, estado: "leido", avance: 0 };
+          return { key, archivo, lectura, cuenta: lectura.tipo === "venta_bruta_diaria" ? activa : null, estado: "leido", avance: 0 };
         } catch (e) {
           return { key, archivo, cuenta: null, error: (e as Error).message, estado: "error", avance: 0 };
         }
@@ -60,7 +66,7 @@ export function Cargador() {
     setSubiendo(true);
     const supabase = createClient();
     // Del archivo más viejo al más nuevo: si dos archivos traen el mismo dato, queda el más reciente.
-    const cola = items.filter((x) => x.estado === "leido" && x.lectura).sort((a, b) => a.archivo.lastModified - b.archivo.lastModified);
+    const cola = items.filter((x) => x.estado === "leido" && x.lectura && !faltaTienda(x)).sort((a, b) => a.archivo.lastModified - b.archivo.lastModified);
     for (const it of cola) {
       const l = it.lectura!;
       cambiar(it.key, { estado: "subiendo", avance: 0 });
@@ -70,7 +76,7 @@ export function Cargador() {
         const resumen = { desde: l.desde, hasta: l.hasta, totales: l.totales };
         for (let i = 0; i < l.filas.length || (i === 0 && !l.filas.length); i += BLOQUE) {
           const { data, error } = await supabase.rpc("app_cargar", {
-            p_tipo: l.tipo, p_cuenta: null, p_archivo: it.archivo.name,
+            p_tipo: l.tipo, p_cuenta: it.cuenta, p_archivo: it.archivo.name,
             p_filas: l.filas.slice(i, i + BLOQUE), p_carga: carga, p_resumen: resumen,
           });
           if (error) throw new Error(error.message);
@@ -79,7 +85,7 @@ export function Cargador() {
           cambiar(it.key, { avance: Math.min(1, (i + BLOQUE) / Math.max(1, l.filas.length)) });
           if (!l.filas.length) break;
         }
-        cambiar(it.key, { estado: "listo", avance: 1, resultado: `${nf.format(filas)} filas guardadas${omitidas ? ` · ${nf.format(omitidas)} sin tienda` : ""}` });
+        cambiar(it.key, { estado: "listo", avance: 1, resultado: `${nf.format(filas)} ${filas === 1 ? "fila guardada" : "filas guardadas"}${omitidas ? ` · ${nf.format(omitidas)} sin tienda` : ""}` });
       } catch (e) {
         cambiar(it.key, { estado: "error", error: (e as Error).message });
       }
@@ -88,7 +94,7 @@ export function Cargador() {
     router.refresh();
   }
 
-  const pendientes = items.filter((x) => x.estado === "leido").length;
+  const pendientes = items.filter((x) => x.estado === "leido" && !faltaTienda(x)).length;
 
   return (
     <div className="space-y-3">
@@ -102,6 +108,9 @@ export function Cargador() {
         <div className="font-semibold">Arrastra aquí los archivos o haz clic para elegirlos</div>
         <div className="text-xs text-muted max-w-xl">
           Meta Ads: el CSV de cada Business Manager con país, cuenta, campaña, día y monto gastado en COP. Puedes subir varios a la vez.
+        </div>
+        <div className="text-xs text-muted max-w-xl">
+          Venta bruta diaria (Colombia): .xlsx o .csv con <code>fecha</code> (AAAA-MM-DD), <code>pedidos_brutos</code>, <code>venta_bruta_cop</code> y, si quieres, <code>notas</code>. No cambia la pauta.
         </div>
         <input id="archivos-carga" ref={input} type="file" multiple accept=".xlsx,.csv" className="sr-only"
           onChange={(e) => { if (e.target.files) agregar(e.target.files); e.target.value = ""; }} />
@@ -124,7 +133,14 @@ export function Cargador() {
                     <td className="p-3 max-w-[16rem] truncate" title={it.archivo.name}>{it.archivo.name}</td>
                     <td className="p-3 whitespace-nowrap">{l ? NOMBRE_TIPO[l.tipo] : "—"}</td>
                     <td className="p-3">
-                      {l ? <span className="text-muted">Según el país de cada fila</span> : null}
+                      {l?.tipo === "meta_bm" && <span className="text-muted">Según el país de cada fila</span>}
+                      {l?.tipo === "venta_bruta_diaria" && (it.estado === "leido" && !(tiendas.length === 1 && it.cuenta) ? (
+                        <select value={it.cuenta ?? ""} onChange={(e) => cambiar(it.key, { cuenta: e.target.value })} disabled={subiendo} aria-label={`Tienda de ${it.archivo.name}`}
+                          className="rounded-lg border border-line bg-panel px-2 py-1.5 text-sm">
+                          <option value="" disabled>{tiendas.length ? "Elige la tienda" : "Sin tiendas de Colombia"}</option>
+                          {tiendas.map((c) => <option key={c} value={c}>{infoCuenta(c).nombre}</option>)}
+                        </select>
+                      ) : it.cuenta && <span className="whitespace-nowrap">{infoCuenta(it.cuenta).bandera} {infoCuenta(it.cuenta).nombre}</span>)}
                     </td>
                     <td className="p-3 whitespace-nowrap font-mono text-xs">{l?.desde ? `${l.desde} → ${l.hasta}` : "—"}</td>
                     <td className="p-3 text-xs text-muted">
@@ -132,9 +148,15 @@ export function Cargador() {
                       {l?.avisos.map((a) => <div key={a} className="text-amber">{a}</div>)}
                     </td>
                     <td className="p-3 text-xs whitespace-nowrap">
-                      {it.estado === "leido" && <span className="text-muted">Listo para guardar</span>}
+                      {it.estado === "leido" && <span className="text-muted">{faltaTienda(it) ? "Falta la tienda" : "Listo para guardar"}</span>}
                       {it.estado === "subiendo" && <span className="inline-flex items-center gap-1 text-blue-2"><Loader2 className="size-3 animate-spin" />{Math.round(it.avance * 100)}%</span>}
-                      {it.estado === "listo" && <span className="text-green">✓ {it.resultado}</span>}
+                      {it.estado === "listo" && (
+                        <div className="text-green">✓ {it.resultado}
+                          {l?.tipo === "venta_bruta_diaria" && it.cuenta && (
+                            <Link href={`/control-financiero/diario?${new URLSearchParams({ c: it.cuenta, m: l.hasta!.slice(0, 7) })}`} className="mt-1 block text-blue-2 underline underline-offset-2">Ver en Control Diario</Link>
+                          )}
+                        </div>
+                      )}
                       {it.estado === "error" && <span className="text-red whitespace-normal">{it.error}</span>}
                     </td>
                   </tr>

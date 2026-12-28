@@ -6,15 +6,21 @@ import { infoCuenta } from "@/lib/paises";
 import { Panel, TablaScroll, Vacio } from "@/components/ui";
 import { Cargador } from "@/components/cargador";
 
-// 📤 Cargar archivos: Meta Ads (CSV por BM) mientras no hay API.
-export default async function CargasPage() {
+// 📤 Cargar archivos: Meta Ads (CSV por BM) mientras no hay API, y la venta bruta diaria de Control Financiero.
+export default async function CargasPage({ searchParams }: PageProps<"/cargas">) {
   const u = await getUsuario();
   if (u?.rol !== "owner") redirect("/");
   const supabase = await createClient();
-  const [{ data: cargas }, { data: estado }] = await Promise.all([
+  const [{ data: cargas }, { data: estado }, { data: contexto }, sp] = await Promise.all([
     supabase.from("app_cargas").select("id,tipo,cuenta,archivo,filas,resumen,creado_en").order("id", { ascending: false }).limit(30),
     supabase.rpc("app_estado_cargas"),
+    supabase.rpc("fin_contexto"),
+    searchParams,
   ]);
+  // La venta bruta va a la tienda elegida en el panel (?c=). Si no hay una sola de Colombia elegida, se pide en la lista.
+  const tiendas = ((contexto ?? []) as { cuenta: string; editable: boolean }[]).filter((t) => t.editable).map((t) => t.cuenta);
+  const pedidas = typeof sp.c === "string" ? sp.c.split(",") : null;
+  const candidatas = pedidas ? tiendas.filter((t) => pedidas.includes(t)) : tiendas;
   const filasEstado = (estado ?? []) as { cuenta: string; fuente: string; filas: number; desde: string | null; hasta: string | null }[];
 
   return (
@@ -22,12 +28,12 @@ export default async function CargasPage() {
       <div className="mb-6">
         <h1 className="font-display text-3xl sm:text-4xl font-semibold tracking-tight">📤 Cargar archivos</h1>
         <p className="text-sm text-muted mt-1.5">
-          Meta Ads todavía no tiene API: sube aquí sus archivos. Se leen en tu navegador, se guarda solo lo necesario (sin nombres, teléfonos ni direcciones de clientes)
+          Sube aquí la pauta de Meta Ads y la venta bruta diaria. Los archivos se leen en tu navegador, se guarda solo lo necesario (sin nombres, teléfonos ni direcciones de clientes)
           y si un dato ya existía se actualiza con el archivo más reciente.
         </p>
       </div>
 
-      <Cargador />
+      <Cargador tiendas={tiendas} activa={candidatas.length === 1 ? candidatas[0] : null} />
 
       <Panel titulo="Qué hay cargado" detalle="Por tienda y fuente">
         {filasEstado.length ? (

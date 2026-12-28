@@ -1,18 +1,20 @@
-// Lectura de los archivos que se cargan a mano mientras no hay API: Meta Ads (CSV por Business Manager).
+import { esVentaBruta, leerVentaBruta } from "@effi-connect/core";
+
+// Lectura de los archivos que se cargan a mano: Meta Ads (CSV por Business Manager) y venta bruta diaria.
 // Se procesa en el navegador y solo se envía lo necesario: sin nombre, teléfono, correo, documento ni dirección.
 
-export type TipoCarga = "meta_bm";
+export type TipoCarga = "meta_bm" | "venta_bruta_diaria";
 export type Celda = string | number | boolean | Date | null | undefined;
 export type Fila = Record<string, unknown>;
 
 export const NOMBRE_TIPO: Record<TipoCarga, string> = {
   meta_bm: "Meta · CSV por BM",
+  venta_bruta_diaria: "Venta bruta diaria",
 };
 
 export type Lectura = {
   tipo: TipoCarga;
   filas: Fila[];
-  cuenta: string | null;      // en Meta la tienda sale del país de cada fila
   desde: string | null;
   hasta: string | null;
   totales: { etiqueta: string; valor: number; moneda?: boolean }[];
@@ -25,6 +27,7 @@ const clave = (s: unknown) => String(s ?? "").normalize("NFD").replace(/[̀-ͯ]/
 export function detectarTipo(encabezados: unknown[]): TipoCarga | null {
   const h = new Set(encabezados.map(clave));
   if ([...h].some((x) => x.startsWith("MONTO GASTADO") || x.startsWith("IMPORTE GASTADO")) && h.has("DIA")) return "meta_bm";
+  if (esVentaBruta([...h])) return "venta_bruta_diaria";
   return null;
 }
 
@@ -93,7 +96,6 @@ function metaBm(filas: Record<string, Celda>[]): Lectura {
   return {
     tipo: "meta_bm",
     filas: out,
-    cuenta: null,
     ...rango(out.map((f) => f.fecha)),
     totales: [
       { etiqueta: `Cuentas: ${cuentas.join(", ")}`, valor: cuentas.length },
@@ -103,9 +105,19 @@ function metaBm(filas: Record<string, Celda>[]): Lectura {
   };
 }
 
-export function leerTabla(tabla: Celda[][]): Lectura {
+function ventaBruta(encabezados: string[], filas: Record<string, Celda>[], hoy: string): Lectura {
+  const { dias, avisos } = leerVentaBruta(encabezados, filas, hoy);
+  const suma = (k: "pedidos_brutos" | "venta_bruta_cop") => dias.reduce((a, d) => a + (d[k] ?? 0), 0);
+  return {
+    tipo: "venta_bruta_diaria", filas: dias.map((d) => ({ ...d })), ...rango(dias.map((d) => d.fecha)), avisos,
+    totales: [{ etiqueta: "Pedidos brutos", valor: suma("pedidos_brutos") }, { etiqueta: "Venta bruta (COP)", valor: suma("venta_bruta_cop") }],
+  };
+}
+
+export function leerTabla(tabla: Celda[][], hoy: string): Lectura {
   const { encabezados, filas } = aObjetos(tabla);
   const tipo = detectarTipo(encabezados);
   if (tipo === "meta_bm") return metaBm(filas);
-  throw new Error("No reconozco el archivo: no es un CSV de Meta Ads.");
+  if (tipo === "venta_bruta_diaria") return ventaBruta(encabezados, filas, hoy);
+  throw new Error("No reconozco el archivo: no es un CSV de Meta Ads ni una venta bruta diaria (fecha, pedidos_brutos, venta_bruta_cop).");
 }

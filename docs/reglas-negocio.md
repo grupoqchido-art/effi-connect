@@ -98,3 +98,4 @@ Fase 1, en simulación: no se crea nada en Effi. Se revisan las remisiones vigen
 - **Utilidad estimada** = además, lo que sigue en proceso entregado a la tasa de las guías cerradas de los últimos 60 días.
 - **Por cobrar:** guías contraentrega de los últimos 90 días sin recaudo en el wallet: las entregadas completas y las que siguen en proceso a la tasa de entrega de 60 días, menos los fletes que aún no se han cobrado. Se esperan a los días que tarda normalmente un pago desde que se crea la guía (mediana).
 - **Reserva de caja** = saldo digitado en bancos y caja ÷ gastos fijos del mes. El wallet se muestra aparte y no cuenta en la reserva.
+- **Carga por archivo** (`venta_bruta_diaria`): una fila por día. Actualiza solo venta bruta, pedidos y notas; nunca la pauta. Una celda vacía conserva lo guardado y, si un dato está mal, no se carga nada.

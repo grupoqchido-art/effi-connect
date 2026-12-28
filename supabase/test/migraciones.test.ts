@@ -980,6 +980,23 @@ describe('migraciones de Supabase', () => {
       expect([await q(otroModulo), await q(sinAcceso)]).toEqual([null, null]);
     });
 
+    it('carga de venta bruta diaria: no toca la pauta ni borra con celdas vacías', async () => {
+      await como(socio, () => db.exec("insert into public.fin_control_diario (cuenta, fecha, venta_bruta_cop, pauta_cop, notas) values ('FIN_CO', '2026-08-01', 5, 77, 'antes')"));
+      const cargar = (u: string, cuenta: string | null, filas: unknown[]) => como(u, () => db.query<{ r: { filas: number; omitidas: number } }>(
+        "select public.app_cargar('venta_bruta_diaria', $1, 'x.csv', $2::jsonb) r", [cuenta, JSON.stringify(filas)]));
+      const filas = [
+        { fecha: '2026-08-01', pedidos_brutos: 3, venta_bruta_cop: 900, notas: null }, { fecha: '2026-08-02', pedidos_brutos: 0, venta_bruta_cop: 0, notas: 'nueva' },
+      ];
+      expect((await cargar(dueno, 'FIN_CO', filas)).rows[0]!.r).toMatchObject({ filas: 2, omitidas: 0 });
+      await cargar(dueno, 'FIN_CO', [{ fecha: '2026-08-02', pedidos_brutos: null, venta_bruta_cop: 50, notas: 'otra' }]);
+      const r = await db.query("select to_char(fecha, 'DD') d, pedidos_brutos p, venta_bruta_cop::int v, pauta_cop::int pauta, notas from public.fin_control_diario where cuenta = 'FIN_CO' and fecha >= '2026-08-01' order by 1");
+      expect(r.rows).toEqual([{ d: '01', p: 3, v: 900, pauta: 77, notas: 'antes' }, { d: '02', p: 0, v: 50, pauta: null, notas: 'otra' }]);
+      expect((await como(dueno, () => db.query("select fuente, filas::int from public.app_estado_cargas() where cuenta = 'FIN_CO' and fuente like 'Venta%' and filas >= 2"))).rows).toHaveLength(1);
+      for (const c of [null, 'FIN_EC', 'NO_EXISTE']) await expect(cargar(dueno, c, filas)).rejects.toThrow(/tienda de Colombia/);
+      await expect(cargar(lector, 'FIN_CO', filas)).rejects.toThrow(/Solo el dueño/);
+      await expect(cargar(dueno, 'FIN_CO', [{ fecha: '2026-08-03', pedidos_brutos: -1, venta_bruta_cop: 1 }])).rejects.toThrow(/check constraint/);
+    });
+
     it('los umbrales deben ser coherentes con su sentido', async () => {
       const poner = (s: string, v: number, a: number) => como(socio, () => db.query(
         "insert into public.fin_umbrales (cuenta, indicador, sentido, verde, amarillo) values ('FIN_CO', 'despacho', $1, $2, $3)", [s, v, a]));
