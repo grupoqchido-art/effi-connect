@@ -34,7 +34,7 @@ export const diasDeFinanzas = cache(async (cuenta: string, mes: string): Promise
   const supabase = await createClient();
   const { data, error } = await supabase.rpc("fin_diario", { p_cuentas: [cuenta], p_mes: `${mes}-01` });
   const dias = ((data ?? []) as Record<string, unknown>[]).map((r) => ({
-    fecha: String(r.fecha), ventaBruta: num(r.venta_bruta), pedidosBrutos: num(r.pedidos_brutos), pauta: num(r.pauta), notas: (r.notas as string | null) ?? null,
+    fecha: String(r.fecha), ventaBruta: num(r.venta_bruta), pedidosBrutos: num(r.pedidos_brutos), pauta: num(r.pauta), pautaManual: r.pauta_manual === true, notas: (r.notas as string | null) ?? null,
     despachadas: n0(r.despachadas), ventaDespachada: n0(r.venta_despachada), entregadas: n0(r.entregadas), ventaEntregada: n0(r.venta_entregada),
     devueltas: n0(r.devueltas), ventaDevuelta: n0(r.venta_devuelta), enProceso: n0(r.en_proceso), ventaEnProceso: n0(r.venta_en_proceso),
     generadas: n0(r.generadas), enTransito: n0(r.en_transito), enOficina: n0(r.en_oficina), conNovedad: n0(r.con_novedad),

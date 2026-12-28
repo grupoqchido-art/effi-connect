@@ -4,7 +4,7 @@ import {
 } from '../src/index.ts';
 
 const dia = (fecha: string, x: Partial<DiaFinanciero> = {}): DiaFinanciero => ({
-  fecha, ventaBruta: null, pedidosBrutos: null, pauta: null, notas: null, despachadas: 0, ventaDespachada: 0, entregadas: 0, ventaEntregada: 0,
+  fecha, ventaBruta: null, pedidosBrutos: null, pauta: null, pautaManual: false, notas: null, despachadas: 0, ventaDespachada: 0, entregadas: 0, ventaEntregada: 0,
   devueltas: 0, ventaDevuelta: 0, enProceso: 0, ventaEnProceso: 0, generadas: 0, enTransito: 0, enOficina: 0, conNovedad: 0, indemnizadas: 0, recaudo: 0, ...x,
 });
 

@@ -918,6 +918,26 @@ describe('migraciones de Supabase', () => {
       expect((await db.query("select * from public.fin_articulos(null)")).rows).toEqual([]);
     });
 
+    it('fin_clave ignora mayúsculas, tildes y espacios, pero no las cifras', async () => {
+      const r = await db.query<{ a: string; b: string; c: string; d: string }>(
+        "select public.fin_clave('Loción  Ñame x 15 ML. ') a, public.fin_clave('LOCION NAME X 15ml') b, public.fin_clave(normalize('Loción Ñame x 15ml', NFD)) c, public.fin_clave('Loción Ñame x 1.5ml') d");
+      const { a, b, c, d } = r.rows[0]!;
+      expect([a, b, c]).toEqual(Array(3).fill('locionnamex15ml'));
+      expect(d).not.toBe(a);
+    });
+
+    it('fin_diario trae la pauta de Publicidad y respeta la escrita a mano', async () => {
+      await db.exec(`
+        insert into public.app_publicidad_diaria (cuenta, fecha, cuenta_ads, monto_cop) values
+          ('FIN_CO', '2026-09-02', 'A', 100), ('FIN_CO', '2026-09-02', 'B', 50), ('FIN_CO', '2026-09-04', 'A', 70), ('FIN_CO', '2026-09-05', 'A', 80);
+        insert into public.fin_control_diario (cuenta, fecha, venta_bruta_cop, pauta_cop) values ('FIN_CO', '2026-09-02', 900, null), ('FIN_CO', '2026-09-04', 1, 60);`);
+      const r = await como(lector, () => db.query("select pauta::int p, pauta_manual m, venta_bruta::int v from public.fin_diario(array['FIN_CO'], '2026-09-01') order by fecha limit 6"));
+      expect(r.rows).toEqual([
+        { p: null, m: false, v: null }, { p: 150, m: false, v: 900 }, { p: 0, m: false, v: null }, { p: 60, m: true, v: 1 }, { p: 80, m: false, v: null }, { p: null, m: false, v: null },
+      ]);
+      await db.exec("delete from public.app_publicidad_diaria where cuenta = 'FIN_CO'; delete from public.fin_control_diario where cuenta = 'FIN_CO' and fecha in ('2026-09-02', '2026-09-04')");
+    });
+
     it('fin_resultado: utilidad con costeo y wallet; fin_sin_costo avisa lo que falta', async () => {
       await db.exec(`
         insert into public.effi_guias (cuenta, empresa, sucursal, id, guia, fecha_trans, est_guia_efficommerce, valor_recaudo, vigente, contenido) values

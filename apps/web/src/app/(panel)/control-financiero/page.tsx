@@ -51,7 +51,8 @@ export default async function ResumenPage({ searchParams }: PageProps<"/control-
   return (
     <>
       {marco}
-      {(error ?? eResultado) && <p className="mb-4 text-sm text-red">{error ?? eResultado}</p>}
+      {error && <p role="alert" className="mb-4 text-sm text-red">{error}</p>}
+      {eResultado && <p role="alert" className="mb-4 text-sm text-red">No se pudo calcular la utilidad: {eResultado}</p>}
       {faltas.length > 0 && (
         <div className="card mb-4 border-l-4 border-l-amber p-4 text-sm">
           <b>Para que las cifras estén completas:</b>

@@ -85,7 +85,7 @@ Fase 1, en simulación: no se crea nada en Effi. Se revisan las remisiones vigen
 - Tope de 150 guías por corte; lo demás pasa al siguiente.
 
 ## 8. Control Financiero (`fin_*`, solo Colombia)
-- **Digitado:** venta bruta, pedidos y pauta del día. Un día vacío es "sin cargar", no cero. La pauta no sale de Meta.
+- **Digitado o cargado por archivo:** venta bruta y pedidos del día. Un día vacío es "sin cargar", no cero. La pauta sale de Publicidad (`app_publicidad_diaria`); si se escribe una a mano en el control diario, esa manda.
 - **De Effi:** las guías cuentan en el día local en que se **crearon**, con su estado actual, para que venta bruta, despachada y entregada hablen de los mismos pedidos. El recaudo cuenta en el día en que entró al wallet.
 - **Despachado** = guías vigentes sin canceladas. **En proceso** = generadas + en tránsito + en oficina + con novedad.
 - **Semáforo de entrega** sobre guías cerradas (entregadas + devueltas); la tasa sobre lo despachado se muestra al lado.
@@ -93,7 +93,7 @@ Fase 1, en simulación: no se crea nada en Effi. Se revisan las remisiones vigen
 - **CPA de equilibrio** (por pedido despachado) = (1 − % devolución) × (precio − costo) − empaque − flete − % devolución × flete de devolución.
 - **CPA objetivo** = CPA de equilibrio − (1 − % devolución) × precio × (gastos fijos ÷ venta entregada meta + % margen neto meta).
 - Metas, umbrales, gastos y costos viven en la base y se editan en el panel; nunca en el código.
-- **Costo de una guía:** su contenido (`2 * ARTICULO. `) se busca en el costeo vigente en su mes, primero con la cantidad (combo con costo propio) y luego por unidad. Si falta el costo de un artículo, la guía queda "sin costo" y la utilidad se marca incompleta.
+- **Costo de una guía:** su contenido (`2 * ARTICULO. `) se busca en el costeo vigente en su mes, primero con la cantidad (combo con costo propio) y luego por unidad. Los nombres se comparan sin mayúsculas, tildes ni espacios. Si falta el costo de un artículo, la guía queda "sin costo" y la utilidad se marca incompleta.
 - **Utilidad confirmada** = venta entregada − mercancía entregada − empaque − cargos del wallet de las guías cerradas − toda la pauta del mes − gastos fijos del mes. Una devolución no gasta mercancía. Si el wallet aún no cobra una guía cerrada, se usa el cargo promedio de las de su tipo en 60 días.
 - **Utilidad estimada** = además, lo que sigue en proceso entregado a la tasa de las guías cerradas de los últimos 60 días.
 - **Por cobrar:** guías contraentrega de los últimos 90 días sin recaudo en el wallet: las entregadas completas y las que siguen en proceso a la tasa de entrega de 60 días, menos los fletes que aún no se han cobrado. Se esperan a los días que tarda normalmente un pago desde que se crea la guía (mediana).

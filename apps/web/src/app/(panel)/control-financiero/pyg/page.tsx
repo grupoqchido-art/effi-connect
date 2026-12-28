@@ -65,9 +65,9 @@ export default async function PygPage({ searchParams }: PageProps<"/control-fina
   return (
     <>
       {marco}
-      {(error ?? e2 ?? e3) && <p className="mb-4 text-sm text-red">{error ?? e2 ?? e3}</p>}
+      {(error || e3) && <p className="mb-4 text-sm text-red">{[error, e3].filter(Boolean).join(" · ")}</p>}
       <Panel titulo="Estado de resultados" detalle="Confirmado: solo guías ya cerradas. Estimado: si cierra todo lo despachado hasta el corte.">
-        {!col ? <Vacio>Este mes aún no tiene días cerrados.</Vacio> : (
+        {e2 ? <p role="alert" className="text-sm text-red">No se pudo calcular el estado de resultados: {e2}</p> : !col ? <Vacio>{corte ? "No hay datos para este mes." : "Este mes aún no tiene días cerrados."}</Vacio> : (
           <>
             <TablaScroll>
               <thead><tr><th className="sticky left-0 z-10 bg-panel">Concepto</th><th className="text-right!">Confirmado</th><th className="text-right!">Estimado al 100 %</th><th className="text-right!">Proyectado</th></tr></thead>

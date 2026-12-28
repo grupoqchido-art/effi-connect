@@ -10,7 +10,7 @@ import { CAMPO, Aviso, Campo, CampoPesos, Ventana } from "./campos";
 import { cop, errorLegible, escribirPesos, leerPesos } from "@/lib/finanzas-tipos";
 import { Chip, Panel, TablaScroll } from "@/components/ui";
 
-// Tabla día por día: lo digitado (venta bruta y pauta) junto a lo que dice Effi. Se edita tocando el día.
+// Tabla día por día: la venta bruta digitada, la pauta de Publicidad y lo que dice Effi. Se edita tocando el día.
 export function ControlDiario({ cuenta, mes, dias, ayer, metaVenta, umbralPauta, editable }: {
   cuenta: string; mes: string; dias: DiaFinanciero[]; ayer: string; metaVenta: number | null; umbralPauta: Umbral | null; editable: boolean;
 }) {
@@ -39,7 +39,7 @@ export function ControlDiario({ cuenta, mes, dias, ayer, metaVenta, umbralPauta,
         </button>
       )}
       <Panel titulo="Día por día"
-        detalle={`Venta bruta y pauta se escriben aquí${editable ? ": toca un día para editarlo" : ""}. Despachado y entregado salen de Effi, por el día en que se creó la guía.`}>
+        detalle={`La venta bruta se escribe aquí${editable ? " (toca un día para editarlo)" : ""} o se sube por archivo. La pauta sale de Publicidad. Despachado y entregado salen de Effi, por el día en que se creó la guía.`}>
         <TablaScroll>
           <thead>
             <tr>
@@ -64,7 +64,7 @@ export function ControlDiario({ cuenta, mes, dias, ayer, metaVenta, umbralPauta,
                   <td className={der}>{d.ventaBruta == null ? falta : cop(d.ventaBruta)}</td>
                   <td className={der}>{d.despachadas ? <>{cop(d.ventaDespachada)} <span className="text-xs text-muted">({entero(d.despachadas)})</span></> : "—"}</td>
                   <td className={der}>{d.entregadas ? <>{cop(d.ventaEntregada)} <span className="text-xs text-muted">({entero(d.entregadas)})</span></> : "—"}</td>
-                  <td className={der}>{d.pauta == null ? falta : cop(d.pauta)}</td>
+                  <td className={der}>{d.pauta == null ? falta : cop(d.pauta)}{d.pautaManual && <div className="font-sans text-xs text-muted">a mano</div>}</td>
                   <td className={der}>{pctDia == null ? "" : <Chip s={semaforoFinanciero(pctDia, umbralPauta)}>{pct(pctDia)}</Chip>}</td>
                   <td className={der}>{cerrado ? cop(pautaAcum) : ""}</td>
                   <td className={der}>{cerrado && pctAcum != null ? <Chip s={semaforoFinanciero(pctAcum, umbralPauta)}>{pct(pctAcum)}</Chip> : ""}</td>
@@ -90,13 +90,14 @@ export function ControlDiario({ cuenta, mes, dias, ayer, metaVenta, umbralPauta,
 function CierreDia({ cuenta, dia, onCerrar }: { cuenta: string; dia: DiaFinanciero; onCerrar: () => void }) {
   const router = useRouter();
   const [venta, setVenta] = useState(escribirPesos(dia.ventaBruta));
-  const [pauta, setPauta] = useState(escribirPesos(dia.pauta));
+  const [pauta, setPauta] = useState(dia.pautaManual ? escribirPesos(dia.pauta) : "");
   const [pedidos, setPedidos] = useState(escribirPesos(dia.pedidosBrutos));
   const [notas, setNotas] = useState(dia.notas ?? "");
   const [guardando, setGuardando] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const v = leerPesos(venta), p = leerPesos(pauta), n = leerPesos(pedidos);
   const malo = v === undefined || p === undefined || n === undefined;
+  const usada = p ?? (dia.pautaManual ? null : dia.pauta);
 
   async function guardar(e: React.FormEvent) {
     e.preventDefault();
@@ -114,14 +115,15 @@ function CierreDia({ cuenta, dia, onCerrar }: { cuenta: string; dia: DiaFinancie
     <Ventana titulo={`Cierre del ${diaCorto(dia.fecha)}`} onCerrar={onCerrar}>
       <form onSubmit={guardar} className="space-y-3">
         <CampoPesos etiqueta="Venta bruta del día" valor={venta} onValor={setVenta} foco ayuda="Todos los pedidos creados en las tiendas y el chat." />
-        <CampoPesos etiqueta="Pauta de Colombia" valor={pauta} onValor={setPauta} ayuda="Solo lo gastado en Colombia. Si no hubo, escribe 0." />
+        <CampoPesos etiqueta="Corregir la pauta (opcional)" valor={pauta} onValor={setPauta} 
+          ayuda={dia.pautaManual ? "Escrita a mano. Bórrala para volver a la de Publicidad." : dia.pauta != null ? `Ya viene de Publicidad: ${cop(dia.pauta)}. Escribe solo si quieres corregirla.` : "Llega sola desde Publicidad. Escribe solo si quieres corregirla."} />
         <Campo etiqueta="Pedidos (opcional)" error={n === undefined}>
           <input value={pedidos} onChange={(e) => setPedidos(e.target.value)} inputMode="numeric" autoComplete="off" className={`${CAMPO} num`} />
         </Campo>
         <Campo etiqueta="Notas (opcional)">
           <textarea value={notas} onChange={(e) => setNotas(e.target.value)} rows={2} maxLength={1000} className={CAMPO} />
         </Campo>
-        {v != null && v > 0 && p != null && <p className="text-sm">Pauta sobre venta: <b className="num">{pct(p / v)}</b></p>}
+        {v != null && v > 0 && usada != null && <p className="text-sm">Pauta sobre venta: <b className="num">{pct(usada / v)}</b></p>}
         {error && <Aviso>{error}</Aviso>}
         <button type="submit" disabled={malo || guardando} className="btn-primary w-full px-5 py-3 disabled:opacity-50">{guardando ? "Guardando…" : "Guardar cierre"}</button>
       </form>

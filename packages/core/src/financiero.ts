@@ -6,6 +6,8 @@ export interface DiaFinanciero {
   ventaBruta: number | null;
   pedidosBrutos: number | null;
   pauta: number | null;
+  /** true = escrita a mano en el control diario; false = viene de Publicidad. */
+  pautaManual: boolean;
   notas: string | null;
   despachadas: number;
   ventaDespachada: number;
