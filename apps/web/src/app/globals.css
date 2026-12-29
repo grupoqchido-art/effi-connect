@@ -265,3 +265,10 @@ body {
 .barra-x::-webkit-scrollbar-track { background: color-mix(in srgb, var(--tint) 5%, transparent); }
 .barra-x::-webkit-scrollbar-thumb { background: color-mix(in srgb, var(--blue-2) 55%, transparent); border-radius: 999px; border: 3px solid transparent; background-clip: padding-box; }
 .barra-x::-webkit-scrollbar-thumb:hover { background-color: var(--blue-2); }
+
+/* Aguja de los velocímetros (Control Financiero): sube desde cero al abrir. */
+.aguja { transform-origin: 100px 100px; }
+@media (prefers-reduced-motion: no-preference) {
+  .aguja { animation: aguja 1s cubic-bezier(0.3, 1.2, 0.5, 1); }
+}
+@keyframes aguja { from { transform: rotate(-90deg); } }

@@ -5,7 +5,7 @@ import { cop, umbralPauta } from "@/lib/finanzas-tipos";
 import { diaCorto, entero, pct } from "@/lib/formato";
 import { Kpi, Panel, Vacio } from "@/components/ui";
 import { MarcoFinanzas } from "@/components/finanzas/marco";
-import { Indicador, Score } from "@/components/finanzas/score";
+import { Indicador, Reloj, Score, TERCIOS } from "@/components/finanzas/score";
 import { GraficoMes } from "@/components/finanzas/grafico-mes";
 
 const PARTES = [
@@ -71,20 +71,21 @@ export default async function ResumenPage({ searchParams }: PageProps<"/control-
         </Panel>
       )}
       <div className="grid gap-3 md:grid-cols-2">
-        <Score numero={1} titulo="Venta Facturada (Bruta)" valor={a.ventaBruta} metaMes={p?.ventaBruta ?? null} metaFecha={aFecha(p?.ventaBruta)} color={colorCumple(bruta)}>
+        <Score numero={1} titulo="Venta Facturada (Bruta)" valor={a.ventaBruta} metaMes={p?.ventaBruta ?? null} metaFecha={aFecha(p?.ventaBruta)} umbral={umbrales.cumplimiento}>
           <Indicador nombre="Cumplimiento a la fecha" valor={bruta} color={colorCumple(bruta)} />
         </Score>
-        <Score numero={2} titulo="Venta Despachada" valor={a.ventaDespachada} metaMes={p?.ventaDespachada ?? null} metaFecha={aFecha(p?.ventaDespachada)} color={colorCumple(desp)}>
+        <Score numero={2} titulo="Venta Despachada" valor={a.ventaDespachada} metaMes={p?.ventaDespachada ?? null} metaFecha={aFecha(p?.ventaDespachada)} umbral={umbrales.cumplimiento}>
           <Indicador nombre="Tasa de despacho" nota="Despachado ÷ venta bruta" valor={a.tasaDespacho} color={cDespacho} />
           <Indicador nombre="Cumplimiento a la fecha" valor={desp} color={colorCumple(desp)} />
         </Score>
-        <Score numero={3} titulo="Venta Entregada" valor={a.ventaEntregada} metaMes={p?.ventaEntregada ?? null} metaFecha={aFecha(p?.ventaEntregada)} color={colorCumple(ent)}>
+        <Score numero={3} titulo="Venta Entregada" valor={a.ventaEntregada} metaMes={p?.ventaEntregada ?? null} metaFecha={aFecha(p?.ventaEntregada)} umbral={umbrales.cumplimiento}>
           <Indicador nombre="Tasa de entrega" nota={`De las guías cerradas · ${pct(a.entregaSobreDespachado)} de todo lo despachado`} valor={a.tasaEntrega} color={cEntrega} />
           <Indicador nombre="Devolución" nota="De las guías cerradas" valor={a.tasaDevolucion} color={semaforoFinanciero(a.tasaDevolucion, umbrales.devolucion)} />
           <Indicador nombre="Cumplimiento a la fecha" valor={ent} color={colorCumple(ent)} />
         </Score>
         <section className="card min-w-0 p-4 sm:p-5">
           <h2 className="text-xs text-muted">Score 4 · Cierre del Mes</h2>
+          {a.cierre != null && <Reloj valor={a.cierre} zonas={TERCIOS} descripcion={`${pct(a.cierre)} de las guías ya cerraron`} />}
           <div className="num mt-1.5 text-2xl font-semibold sm:text-3xl">{pct(a.cierre)}</div>
           <p className="text-xs text-muted">{entero(a.entregadas + a.devueltas)} de {entero(a.despachadas)} guías ya cerraron</p>
           {a.despachadas > 0 && (
