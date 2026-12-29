@@ -970,6 +970,35 @@ describe('migraciones de Supabase', () => {
       await expect(como(lector, () => db.query("select * from public.fin_guias_costo('FIN_CO', '2026-06-01', '2026-06-10')"))).rejects.toThrow(/permission denied/);
     });
 
+    it('fin_guias_costo: si el contenido no alcanza, usa los artículos de la remisión de venta', async () => {
+      const rem = (id: number, ...d: [number, string, string][]) =>
+        ({ sucursal: '1', id: String(id), lista_detalles: d.map(([articulo, descripcion, cantidad]) => ({ articulo: String(articulo), descripcion, cantidad })) });
+      const data = [rem(701, [7, 'Gotas tienda', '1.000']), rem(702, [7, 'Gotas tienda', '3.000']), rem(703, [7, 'Gotas tienda', '2.000'], [8, 'Crema', '1.000']), rem(704, [8, 'Crema', '1.000']), rem(705, [7, 'Gotas tienda', '2.000'])];
+      // Dos veces lo mismo no duplica.
+      for (let i = 0; i < 2; i++) await db.query("select public.effi_ingest('FIN_CO', 'remisiones', $1)", [JSON.stringify({ ok: true, data })]);
+      await db.exec(`
+        insert into public.effi_guias (cuenta, empresa, sucursal, id, guia, fecha_trans, est_guia_efficommerce, valor_recaudo, vigente, contenido, t_trans_ref, sucursal_ref, id_ref) values
+          ('FIN_CO', 90, 1, 71, 'M1', '2026-05-05T15:00:00Z', 4, 100, true, '1 * GOTAS. ', 4, 1, 701),
+          ('FIN_CO', 90, 1, 72, 'M2', '2026-05-05T15:00:00Z', 4, 100, true, 'Texto genérico', 4, 1, 702),
+          ('FIN_CO', 90, 1, 73, 'M3', '2026-05-05T15:00:00Z', 4, 100, true, 'Texto genérico', 4, 1, 703),
+          ('FIN_CO', 90, 1, 74, 'M4', '2026-05-05T15:00:00Z', 4, 100, true, 'Texto genérico', 9, 1, 702),
+          ('FIN_CO', 90, 1, 75, 'M5', '2026-05-05T15:00:00Z', 4, 100, true, null, 4, 1, 705),
+          ('FIN_CO', 90, 1, 76, 'M6', '2026-05-05T15:00:00Z', 4, 100, true, 'Texto genérico', 4, 1, 799);`);
+      await db.exec('select public.effi_refrescar_articulo_nombres()');
+      const r = await db.query("select guia, costo::int c, empaque::int e, contenido t from public.fin_guias_costo('FIN_CO', '2026-05-01', '2026-05-31') where guia like 'M%' order by 1");
+      expect(r.rows).toEqual([
+        { guia: 'M1', c: 30, e: 2, t: '1 * GOTAS. ' },
+        { guia: 'M2', c: 90, e: 2, t: '3 * GOTAS. ' },
+        { guia: 'M3', c: null, e: 0, t: '2 * GOTAS. 1 * Crema. ' },
+        { guia: 'M4', c: null, e: 0, t: 'Texto genérico' },
+        { guia: 'M5', c: 50, e: 3, t: '2 * GOTAS. ' },
+        { guia: 'M6', c: null, e: 0, t: 'Texto genérico' },
+      ]);
+      const falta = await como(lector, () => db.query("select articulo, guias::int g from public.fin_sin_costo('FIN_CO', '2026-05-01')"));
+      expect(falta.rows).toEqual([{ articulo: 'Texto genérico', g: 2 }, { articulo: 'Crema', g: 1 }]);
+      expect((await como(lector, () => db.query('select 1 from public.effi_remision_detalle'))).rows).toEqual([]);
+    });
+
     it('fin_saldos: escribe el socio y el lector solo mira', async () => {
       const poner = () => db.query("insert into public.fin_saldos (cuenta, fecha, saldo_cop) values ('FIN_CO', '2026-06-10', 500) on conflict (cuenta, fecha) do update set saldo_cop = excluded.saldo_cop returning saldo_cop::int s");
       await expect(como(lector, poner)).rejects.toThrow(/row-level security/);

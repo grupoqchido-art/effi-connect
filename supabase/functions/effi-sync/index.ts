@@ -1,4 +1,4 @@
-// effi-sync: trae guías, historial de estados, novedades y wallet de Effi a Supabase.
+// effi-sync: trae guías, historial de estados, novedades, wallet y artículos de remisiones de Effi a Supabase.
 //
 // POST /functions/v1/effi-sync              (cabecera x-sync-token) → corrida en segundo plano, responde 202
 // POST /functions/v1/effi-sync?esperar=1    → misma corrida, espera y devuelve el resumen (pruebas)
@@ -56,7 +56,7 @@ const ingest = (cuenta: string, recurso: string, rawEffi: string): Promise<numbe
 
 class BudgetExceeded extends Error {}
 
-type Account = { slug: string; tz_offset_min: number; key: string };
+type Account = { slug: string; tz_offset_min: number; pais: string; tipo: string; key: string };
 type Pagina = { raw: string; total: number; paginas: number };
 
 class Effi {
@@ -119,8 +119,11 @@ const RECURSOS: Record<string, Recurso> = {
   guias: { path: 'guia_transporte', desde: 'desde', hasta: 'hasta', paginable: true, tramoJobMs: 2 * DAY_MS },
   novedades_1: { path: 'novedad_guia_transporte', desde: 'desde', hasta: 'hasta', paginable: false, extra: { t_novedad: '1' }, tramoJobMs: DAY_MS },
   novedades_2: { path: 'novedad_guia_transporte', desde: 'desde', hasta: 'hasta', paginable: false, extra: { t_novedad: '2' }, tramoJobMs: 7 * DAY_MS },
+  // Solo tiendas de Colombia: de cada remisión se guardan los artículos, para costear guías (Control Financiero).
+  remisiones: { path: 'remision_v', desde: 'desde', hasta: 'hasta', paginable: true, tramoJobMs: 2 * DAY_MS },
 };
 const INCREMENTALES = ['hist', 'wallet', 'guias', 'novedades_1', 'novedades_2'];
+const incrementales = (acc: Account) => (acc.pais === 'CO' && acc.tipo === 'tienda' ? [...INCREMENTALES, 'remisiones'] : INCREMENTALES);
 
 // Trae y guarda todo lo del rango [a, b] (ms UTC). Devuelve filas guardadas.
 async function syncRange(api: Effi, acc: Account, nombre: string, a: number, b: number, avisos: string[]): Promise<number> {
@@ -165,7 +168,7 @@ async function correr() {
   const [run] = await sb('effi_sync_runs?select=id', { method: 'POST', headers: { Prefer: 'return=representation' }, body: '{}' });
   try {
     const keys: { slug: string; api_key: string }[] = await rpc('effi_get_api_keys');
-    const cuentas: any[] = await sb('effi_accounts?select=slug,tz_offset_min&activa=eq.true');
+    const cuentas: any[] = await sb('effi_accounts?select=slug,tz_offset_min,pais,tipo&activa=eq.true');
     const accs: Account[] = cuentas
       .map((c) => ({ ...c, key: keys.find((k) => k.slug === c.slug)?.api_key }))
       .filter((c) => c.key);
@@ -196,7 +199,7 @@ async function correr() {
 
 async function syncIncremental(api: Effi, acc: Account, r: Record<string, any>) {
   const estados: any[] = await sb(`effi_sync_state?cuenta=eq.${acc.slug}&select=recurso,cursor_utc`);
-  for (const nombre of INCREMENTALES) {
+  for (const nombre of incrementales(acc)) {
     const hasta = Date.now();
     const cursor = estados.find((s) => s.recurso === nombre)?.cursor_utc;
     // Primera vez: últimas 2 horas (la historia la traen los jobs). Máximo 30 días de atraso.
