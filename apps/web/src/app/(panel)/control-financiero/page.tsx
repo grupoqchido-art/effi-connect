@@ -1,12 +1,13 @@
 import Link from "next/link";
 import { acumularMes, metaALaFecha, proyectarMes, semaforoFinanciero, utilidadMes } from "@effi-connect/core";
-import { contextoFinanzas, diasDeFinanzas, gastosDeFinanzas, gastosDelMes, metaDeFinanzas, resultadoDeFinanzas, umbralesDeFinanzas } from "@/lib/finanzas";
+import { contextoFinanzas, diasDeFinanzas, extraDeFinanzas, gastosDeFinanzas, gastosDelMes, metaDeFinanzas, resultadoDeFinanzas, umbralesDeFinanzas } from "@/lib/finanzas";
 import { cop, umbralPauta } from "@/lib/finanzas-tipos";
 import { diaCorto, entero, pct } from "@/lib/formato";
 import { Kpi, Panel, Vacio } from "@/components/ui";
 import { MarcoFinanzas } from "@/components/finanzas/marco";
 import { Indicador, Reloj, Score, TERCIOS } from "@/components/finanzas/score";
 import { GraficoMes } from "@/components/finanzas/grafico-mes";
+import { BloqueKpisMes } from "@/components/finanzas/kpis-mes";
 
 const PARTES = [
   { k: "entregadas", nombre: "Entregadas", color: "var(--fin-3)" },
@@ -20,8 +21,9 @@ export default async function ResumenPage({ searchParams }: PageProps<"/control-
   const marco = <MarcoFinanzas titulo="Resumen Gerencial" cuentas={x.cuentas} cuenta={cuenta} mes={mes} corte={corte} ayer={x.ayer} />;
   if (!cuenta) return <>{marco}<Vacio>{x.error ?? "No tienes tiendas de Colombia en Control Financiero."}</Vacio></>;
   if (!corte) return <>{marco}<Vacio>Este mes aún no tiene días cerrados. El resumen aparece mañana.</Vacio></>;
-  const [{ dias, error }, { meta }, { gastos }, umbrales, { resultado, error: eResultado }] = await Promise.all([
+  const [{ dias, error }, { meta }, { gastos }, umbrales, { resultado, error: eResultado }, { extra, error: eExtra }] = await Promise.all([
     diasDeFinanzas(cuenta, mes), metaDeFinanzas(cuenta, mes), gastosDeFinanzas(cuenta, mes), umbralesDeFinanzas(cuenta), resultadoDeFinanzas(cuenta, mes, corte),
+    extraDeFinanzas(cuenta, mes, corte),
   ]);
   const a = acumularMes(dias, corte);
   const gastosMes = gastosDelMes(meta, gastos);
@@ -53,6 +55,8 @@ export default async function ResumenPage({ searchParams }: PageProps<"/control-
       {marco}
       {error && <p role="alert" className="mb-4 text-sm text-red">{error}</p>}
       {eResultado && <p role="alert" className="mb-4 text-sm text-red">No se pudo calcular la utilidad: {eResultado}</p>}
+      {eExtra && <p role="alert" className="mb-4 text-sm text-red">No se pudieron leer cancelaciones ni el tránsito: {eExtra}</p>}
+      <BloqueKpisMes mes={mes} corte={corte} dias={dias} meta={meta} gastosMes={gastosMes} resultado={resultado} extra={extra} umbrales={umbrales} />
       {faltas.length > 0 && (
         <div className="card mb-4 border-l-4 border-l-amber p-4 text-sm">
           <b>Para que las cifras estén completas:</b>

@@ -1,6 +1,6 @@
 import "server-only";
 import { cache } from "react";
-import { corteDelMes, diaAnterior, type DiaFinanciero, type MetaMes, type ResultadoGuias, type Umbral } from "@effi-connect/core";
+import { corteDelMes, diaAnterior, type DiaFinanciero, type ExtraMes, type MetaMes, type ResultadoGuias, type Umbral } from "@effi-connect/core";
 import { createClient, exigirModulo } from "@/lib/supabase/server";
 import { hoyBogota } from "@/lib/filtros";
 import type { FilaMeta, Flujo, Gasto, Indicador, Producto, Saldo, SinCosto, Umbrales } from "@/lib/finanzas-tipos";
@@ -74,6 +74,39 @@ export const totalGastos = (gastos: Gasto[]) => (gastos.length ? gastos.reduce((
 
 // Gastos fijos que se descuentan: los presupuestados en la meta o, si están vacíos, los registrados.
 export const gastosDelMes = (meta: FilaMeta | null, gastos: Gasto[]) => meta?.gastosPresupuestados ?? totalGastos(gastos);
+
+const PAGINA = 1000;
+const ventaGuia = (r: { valor_recaudo: unknown; valor_declarado: unknown }) => {
+  const recaudo = num(r.valor_recaudo), declarado = num(r.valor_declarado);
+  return recaudo ? recaudo : (declarado ?? 0);
+};
+
+// Guías canceladas/anuladas y $ en tránsito: fin_diario las deja fuera o solo trae el conteo.
+export const extraDeFinanzas = cache(async (cuenta: string, mes: string, corte: string | null): Promise<{ extra: ExtraMes | null; error: string | null }> => {
+  if (!corte) return { extra: null, error: null };
+  const supabase = await createClient();
+  const extra: ExtraMes = { canceladas: 0, ventaCancelada: 0, ventaEnTransito: 0, guiasEnTransito: 0 };
+  for (let desde = 0; ; desde += PAGINA) {
+    const { data, error } = await supabase.from("v_guias")
+      .select("estado_u,valor_recaudo,valor_declarado,anulada")
+      .eq("cuenta", cuenta).gte("fecha_local", `${mes}-01`).lte("fecha_local", corte)
+      .order("id").range(desde, desde + PAGINA - 1);
+    if (error) return { extra: null, error: error.message };
+    const filas = data ?? [];
+    for (const r of filas) {
+      const venta = ventaGuia(r);
+      if (r.anulada || r.estado_u === "CANCELADA" || r.estado_u === "EXCLUIDA") {
+        extra.canceladas += 1;
+        extra.ventaCancelada += venta;
+      } else if (r.estado_u === "EN_TRANSITO") {
+        extra.guiasEnTransito += 1;
+        extra.ventaEnTransito += venta;
+      }
+    }
+    if (filas.length < PAGINA) break;
+  }
+  return { extra, error: null };
+});
 
 export const resultadoDeFinanzas = cache(async (cuenta: string, mes: string, corte: string | null): Promise<{ resultado: ResultadoGuias | null; error: string | null }> => {
   if (!corte) return { resultado: null, error: null };
