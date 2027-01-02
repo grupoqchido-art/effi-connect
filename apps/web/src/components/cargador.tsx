@@ -110,7 +110,7 @@ export function Cargador({ tiendas, activa }: { tiendas: string[]; activa: strin
           Meta Ads: el CSV de cada Business Manager con país, cuenta, campaña, día y monto gastado en COP. Puedes subir varios a la vez.
         </div>
         <div className="text-xs text-muted max-w-xl">
-          Venta bruta diaria (Colombia): .xlsx o .csv con <code>fecha</code> (AAAA-MM-DD), <code>pedidos_brutos</code>, <code>venta_bruta_cop</code> y, si quieres, <code>notas</code>. No cambia la pauta.
+          Venta bruta diaria (Colombia): .xlsx o .csv con <code>fecha</code> (AAAA-MM-DD), <code>pedidos_brutos</code>, <code>venta_bruta_cop</code> y, si quieres, <code>notas</code>. Si el archivo ya trae <code>pedidos_shopify</code>, <code>venta_shopify_cop</code>, <code>pedidos_whatsapp_otros</code> y <code>venta_whatsapp_otros_cop</code>, también se guardan. No cambia la pauta.
         </div>
         <input id="archivos-carga" ref={input} type="file" multiple accept=".xlsx,.csv" className="sr-only"
           onChange={(e) => { if (e.target.files) agregar(e.target.files); e.target.value = ""; }} />

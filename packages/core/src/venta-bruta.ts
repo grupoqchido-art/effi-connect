@@ -7,6 +7,11 @@ export interface VentaBrutaDia {
   pedidos_brutos: number | null;
   venta_bruta_cop: number | null;
   notas: string | null;
+  /** Columnas opcionales del mismo archivo: si no vienen, quedan null y la carga no las exige. */
+  pedidos_shopify: number | null;
+  venta_shopify_cop: number | null;
+  pedidos_whatsapp_otros: number | null;
+  venta_whatsapp_otros_cop: number | null;
 }
 
 const PEDIDOS = ['PEDIDOS_BRUTOS_LIMPIOS', 'PEDIDOS_BRUTOS'];
@@ -55,7 +60,20 @@ export function leerVentaBruta(encabezados: readonly string[], filas: readonly R
     if (v === undefined) errores.push(`${fecha}: la venta bruta debe ser un número, sin negativos`);
     const notas = vacia(r.NOTAS) ? null : String(r.NOTAS).trim();
     if (notas && notas.length > 1000) errores.push(`${fecha}: la nota pasa de 1.000 letras`);
-    dias.push({ fecha, pedidos_brutos: p ?? null, venta_bruta_cop: v ?? null, notas });
+    const canal = (col: string, entero: boolean) => {
+      if (!encabezados.includes(col) || vacia(r[col])) return null;
+      const n = leerMonto(r[col]);
+      if (n === undefined || (entero && !Number.isInteger(n))) {
+        errores.push(`${fecha}: ${col.toLowerCase()} debe ser un número${entero ? ' entero' : ''}, sin negativos`);
+        return null;
+      }
+      return n;
+    };
+    dias.push({
+      fecha, pedidos_brutos: p ?? null, venta_bruta_cop: v ?? null, notas,
+      pedidos_shopify: canal('PEDIDOS_SHOPIFY', true), venta_shopify_cop: canal('VENTA_SHOPIFY_COP', false),
+      pedidos_whatsapp_otros: canal('PEDIDOS_WHATSAPP_OTROS', true), venta_whatsapp_otros_cop: canal('VENTA_WHATSAPP_OTROS_COP', false),
+    });
   }
   if (errores.length) throw new Error(`No se cargó nada. Corrige el archivo: ${errores.slice(0, 5).join('; ')}${errores.length > 5 ? `; y ${errores.length - 5} más` : ''}.`);
   if (!dias.length) throw new Error('El archivo no trae ningún día con datos.');

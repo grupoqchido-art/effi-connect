@@ -1038,8 +1038,9 @@ describe('migraciones de Supabase', () => {
       ];
       expect((await cargar(dueno, 'FIN_CO', filas)).rows[0]!.r).toMatchObject({ filas: 2, omitidas: 0 });
       await cargar(dueno, 'FIN_CO', [{ fecha: '2026-08-02', pedidos_brutos: null, venta_bruta_cop: 50, notas: 'otra' }]);
-      const r = await db.query("select to_char(fecha, 'DD') d, pedidos_brutos p, venta_bruta_cop::int v, pauta_cop::int pauta, notas from public.fin_control_diario where cuenta = 'FIN_CO' and fecha >= '2026-08-01' order by 1");
-      expect(r.rows).toEqual([{ d: '01', p: 3, v: 900, pauta: 77, notas: 'antes' }, { d: '02', p: 0, v: 50, pauta: null, notas: 'otra' }]);
+      await cargar(dueno, 'FIN_CO', [{ fecha: '2026-08-01', pedidos_brutos: null, venta_bruta_cop: null, notas: null, pedidos_shopify: 2, venta_shopify_cop: 400, pedidos_whatsapp_otros: 1, venta_whatsapp_otros_cop: 500 }]);
+      const r = await db.query("select to_char(fecha, 'DD') d, pedidos_brutos p, venta_bruta_cop::int v, pauta_cop::int pauta, notas, pedidos_shopify ps, venta_shopify_cop::int vs from public.fin_control_diario where cuenta = 'FIN_CO' and fecha >= '2026-08-01' order by 1");
+      expect(r.rows).toEqual([{ d: '01', p: 3, v: 900, pauta: 77, notas: 'antes', ps: 2, vs: 400 }, { d: '02', p: 0, v: 50, pauta: null, notas: 'otra', ps: null, vs: null }]);
       expect((await como(dueno, () => db.query("select fuente, filas::int from public.app_estado_cargas() where cuenta = 'FIN_CO' and fuente like 'Venta%' and filas >= 2"))).rows).toHaveLength(1);
       for (const c of [null, 'FIN_EC', 'NO_EXISTE']) await expect(cargar(dueno, c, filas)).rejects.toThrow(/tienda de Colombia/);
       await expect(cargar(lector, 'FIN_CO', filas)).rejects.toThrow(/Solo el dueño/);
@@ -1051,6 +1052,14 @@ describe('migraciones de Supabase', () => {
         "insert into public.fin_umbrales (cuenta, indicador, sentido, verde, amarillo) values ('FIN_CO', 'despacho', $1, $2, $3)", [s, v, a]));
       await expect(poner('mayor', 0.1, 0.9)).rejects.toThrow(/check constraint/);
       await poner('mayor', 0.9, 0.1);
+    });
+
+    it('las metas del mes aceptan ticket promedio y máximo de cancelaciones', async () => {
+      await como(socio, () => db.exec(
+        "update public.fin_metas_mensuales set meta_ticket_promedio = 100, pct_cancelaciones_max = 0.05 where cuenta = 'FIN_CO' and mes = '2026-03-01'"));
+      const r = await como(lector, () => db.query<{ t: number; c: number }>(
+        "select meta_ticket_promedio::float t, pct_cancelaciones_max::float c from public.fin_metas_mensuales where cuenta = 'FIN_CO' and mes = '2026-03-01'"));
+      expect(r.rows[0]).toEqual({ t: 100, c: 0.05 });
     });
   });
 
