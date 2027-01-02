@@ -99,3 +99,13 @@ Fase 1, en simulación: no se crea nada en Effi. Se revisan las remisiones vigen
 - **Por cobrar:** guías contraentrega de los últimos 90 días sin recaudo en el wallet: las entregadas completas y las que siguen en proceso a la tasa de entrega de 60 días, menos los fletes que aún no se han cobrado. Se esperan a los días que tarda normalmente un pago desde que se crea la guía (mediana).
 - **Reserva de caja** = saldo digitado en bancos y caja ÷ gastos fijos del mes. El wallet se muestra aparte y no cuenta en la reserva.
 - **Carga por archivo** (`venta_bruta_diaria`): una fila por día. Actualiza solo venta bruta, pedidos y notas; nunca la pauta. Una celda vacía conserva lo guardado y, si un dato está mal, no se carga nada.
+- **KPIs del Resumen Gerencial** (`kpis-mes.ts`): cada tarjeta compara el acumulado al corte con la meta de **Proyección del mes** (o una meta derivada). El semáforo usa el umbral editable de *cumplimiento* (Ajustes): verde / amarillo / rojo según real ÷ meta a la fecha (o meta ÷ real si menos es mejor). Si ese umbral no está configurado, se usa el umbral absoluto del indicador cuando existe; si no, la tarjeta queda sin color.
+  - Venta bruta: acumulado vs meta prorrateada (`metaALaFecha`). Ritmo diario = lo que falta ÷ días que quedan (`ritmoRequerido`).
+  - Pauta: % = pauta ÷ venta bruta (días con ambos datos) y $ acumulados, vs `% pauta` de la meta.
+  - Ticket promedio: venta bruta ÷ pedidos brutos. Sin desglose Shopify vs WhatsApp/Lucid: ni la carga diaria ni las guías guardan el canal.
+  - CPA de pauta: pauta ÷ pedidos brutos. CPA máximo = ticket × % despacho meta × % entrega meta × % margen bruto meta.
+  - Despacho: misma tasa que el resumen (`tasaDespacho`). Pendiente de despacho = venta bruta − venta despachada.
+  - Entrega y devolución: tasas sobre guías cerradas. En tránsito = $ de guías `EN_TRANSITO` del mes (si no se pueden leer, venta en proceso).
+  - Margen bruto: el confirmado de `utilidadMes` sobre lo entregado, vs `% margen bruto` meta.
+  - Utilidad estimada: `utilidadMes.estimada` (margen − pauta − gastos fijos). Punto de equilibrio = 0. Meta = utilidad proyectada.
+  - Cancelaciones: guías del mes canceladas, excluidas o anuladas (conteo y $). Meta derivada = venta bruta meta × (1 − % despacho).
