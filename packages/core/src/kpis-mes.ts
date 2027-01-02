@@ -43,7 +43,6 @@ export interface EntradaKpisMes {
   umbralDevolucion?: Umbral | null;
   umbralPauta?: Umbral | null;
   umbralMargen?: Umbral | null;
-  umbralGuiasCanceladas?: Umbral | null;
 }
 
 export type IdKpiMes =
@@ -172,7 +171,7 @@ export function armarKpisMes(e: EntradaKpisMes): TarjetaKpiMes[] {
   const cpa = pautaPedidos.length
     ? cpaPauta(pautaPedidos.reduce((s, x) => s + (x.pauta ?? 0), 0), pautaPedidos.reduce((s, x) => s + (x.pedidosBrutos ?? 0), 0) || null)
     : null;
-  const cpaMax = cpaMaximoDesdeMetas(ticket, e.meta?.pctDespacho ?? null, e.meta?.pctEntrega ?? null, e.meta?.pctMargenBruto ?? null);
+  const cpaMax = cpaMaximoDesdeMetas(e.meta?.ticketPromedio ?? null, e.meta?.pctDespacho ?? null, e.meta?.pctEntrega ?? null, e.meta?.pctMargenBruto ?? null);
   const aviso = avisoFaltan(a.diasSinCargar);
   const luz = e.umbralCumplimiento;
   const elapsed = Number(corte.slice(8, 10));
@@ -185,7 +184,7 @@ export function armarKpisMes(e: EntradaKpisMes): TarjetaKpiMes[] {
       metaMonto: e.meta?.ventaBruta ?? null, realMonto: a.ventaBruta,
       ritmoDiario: ritmoRequerido(e.meta?.ventaBruta ?? null, a.ventaBruta, e.mes, corte),
       promedioDiario: ventaCargada.n ? a.ventaBruta / ventaCargada.n : null,
-      aviso: e.meta?.ventaBruta == null ? 'Falta la meta de venta bruta del mes.' : aviso,
+      aviso: e.meta?.ventaBruta == null ? 'Meta sin cargar.' : aviso,
       semaforo: e.meta?.ventaBruta == null ? 'nada' : semaforoVsMeta(a.ventaBruta, ventaMetaFecha, 'mayor', luz),
     });
 
@@ -193,7 +192,7 @@ export function armarKpisMes(e: EntradaKpisMes): TarjetaKpiMes[] {
     ? vacia('pauta', 'Todavía no hay pauta cargada.')
     : tarjeta('pauta', {
       metaPct: e.meta?.pctPauta ?? null, metaMonto: p?.pauta ?? null, realPct: a.pctPauta, realMonto: a.pauta,
-      aviso: e.meta?.pctPauta == null ? 'Falta la meta de pauta del mes.' : aviso,
+      aviso: e.meta?.pctPauta == null ? 'Meta sin cargar.' : aviso,
       semaforo: e.meta?.pctPauta == null || a.pctPauta == null ? 'nada' : semaforoVsMeta(a.pctPauta, e.meta.pctPauta, 'menor', luz, e.umbralPauta),
     });
 
@@ -203,18 +202,18 @@ export function armarKpisMes(e: EntradaKpisMes): TarjetaKpiMes[] {
   const ticketCard: TarjetaKpiMes = ticket == null
     ? vacia('ticket', 'Todavía no hay pedidos brutos y venta bruta cargados.')
     : tarjeta('ticket', {
-      realMonto: ticket, realConteo: pedidos,
+      metaMonto: e.meta?.ticketPromedio ?? null, realMonto: ticket, realConteo: pedidos,
       aovShopify, aovWhatsapp, desgloseCanales: hayCanales,
-      aviso: pedidosCargados.length < d.length ? avisoFaltan(d.length - pedidosCargados.length) : null,
+      aviso: e.meta?.ticketPromedio == null ? 'Meta sin cargar.' : (pedidosCargados.length < d.length ? avisoFaltan(d.length - pedidosCargados.length) : null),
       motivo: hayCanales ? null : 'Sin desglose: aún no hay pedidos y venta por canal guardados. Vuelve a cargar el mismo archivo cuando la migración esté aplicada.',
-      semaforo: 'nada',
+      semaforo: e.meta?.ticketPromedio == null ? 'nada' : semaforoVsMeta(ticket, e.meta.ticketPromedio, 'mayor', luz),
     });
 
   const cpaCard: TarjetaKpiMes = cpa == null
     ? vacia('cpa', 'Todavía no hay pedidos brutos y pauta para el costo por pedido.')
     : tarjeta('cpa', {
       metaMonto: cpaMax, realMonto: cpa,
-      aviso: cpaMax == null ? 'Faltan las metas de despacho, entrega y margen bruto.' : aviso,
+      aviso: cpaMax == null ? 'Meta sin cargar.' : aviso,
       semaforo: cpaMax == null ? 'nada' : semaforoVsMeta(cpa, cpaMax, 'menor', luz),
     });
 
@@ -223,7 +222,7 @@ export function armarKpisMes(e: EntradaKpisMes): TarjetaKpiMes[] {
     : tarjeta('despacho', {
       metaPct: e.meta?.pctDespacho ?? null, realPct: a.tasaDespacho,
       pendiente: Math.max(0, a.ventaBruta - a.ventaDespachada),
-      aviso: e.meta?.pctDespacho == null ? 'Falta la meta de despacho del mes.' : aviso,
+      aviso: e.meta?.pctDespacho == null ? 'Meta sin cargar.' : aviso,
       semaforo: e.meta?.pctDespacho == null ? 'nada' : semaforoVsMeta(a.tasaDespacho, e.meta.pctDespacho, 'mayor', luz, e.umbralDespacho),
     });
 
@@ -234,7 +233,7 @@ export function armarKpisMes(e: EntradaKpisMes): TarjetaKpiMes[] {
       metaPct: e.meta?.pctEntrega ?? null, realPct: a.tasaEntrega, realMonto: a.tasaDevolucion,
       enTransito: e.extra?.ventaEnTransito ?? a.ventaEnProceso,
       pendiente: metaDev,
-      aviso: e.meta?.pctEntrega == null ? 'Falta la meta de entrega del mes.' : null,
+      aviso: e.meta?.pctEntrega == null ? 'Meta sin cargar.' : null,
       semaforo: e.meta?.pctEntrega == null ? 'nada' : semaforoVsMeta(a.tasaEntrega, e.meta.pctEntrega, 'mayor', luz, e.umbralEntrega),
     });
 
@@ -244,7 +243,7 @@ export function armarKpisMes(e: EntradaKpisMes): TarjetaKpiMes[] {
     ? vacia('margen', 'Todavía no hay venta entregada costeada para el margen bruto.')
     : tarjeta('margen', {
       metaPct: e.meta?.pctMargenBruto ?? null, realPct: margenPct, realMonto: margenMonto,
-      aviso: e.meta?.pctMargenBruto == null ? 'Falta la meta de margen bruto del mes.' : null,
+      aviso: e.meta?.pctMargenBruto == null ? 'Meta sin cargar.' : null,
       semaforo: e.meta?.pctMargenBruto == null ? 'nada' : semaforoVsMeta(margenPct, e.meta.pctMargenBruto, 'mayor', luz, e.umbralMargen),
     });
 
@@ -257,17 +256,17 @@ export function armarKpisMes(e: EntradaKpisMes): TarjetaKpiMes[] {
     : tarjeta('utilidad', {
       metaMonto: p?.utilidad ?? null, realMonto: utilidadEst, pendiente: utilidadMetaFecha,
       equilibrioMes: eqMes, equilibrioFecha: eqFecha, gastosProrrateados: gastosFecha,
-      aviso: eqMes == null ? 'No hay venta de equilibrio: el margen de las metas no cubre la pauta, o faltan metas.' : aviso,
-      semaforo: p?.utilidad == null ? (utilidadEst < 0 ? 'rojo' : 'nada') : semaforoVsMeta(utilidadEst, utilidadMetaFecha, 'mayor', luz),
+      aviso: p?.utilidad == null ? 'Meta sin cargar.' : (eqMes == null ? 'No hay venta de equilibrio: el margen de las metas no cubre la pauta, o faltan metas.' : aviso),
+      semaforo: p?.utilidad == null ? 'nada' : semaforoVsMeta(utilidadEst, utilidadMetaFecha, 'mayor', luz),
     });
 
   const pctCanc = a.ventaBruta ? (e.extra?.ventaCancelada ?? 0) / a.ventaBruta : null;
   const cancel: TarjetaKpiMes = e.extra == null
     ? vacia('cancelaciones', 'No se pudieron leer las guías canceladas o anuladas del mes.')
     : tarjeta('cancelaciones', {
-      metaPct: e.umbralGuiasCanceladas?.verde ?? null, realMonto: e.extra.ventaCancelada, realConteo: e.extra.canceladas, realPct: pctCanc,
-      aviso: e.umbralGuiasCanceladas ? null : 'Sin semáforo: configura el máximo de guías canceladas sobre venta bruta en Ajustes.',
-      semaforo: pctCanc == null || !e.umbralGuiasCanceladas ? 'nada' : semaforoFinanciero(pctCanc, e.umbralGuiasCanceladas),
+      metaPct: e.meta?.pctCancelacionesMax ?? null, realMonto: e.extra.ventaCancelada, realConteo: e.extra.canceladas, realPct: pctCanc,
+      aviso: e.meta?.pctCancelacionesMax == null ? 'Meta sin cargar.' : null,
+      semaforo: pctCanc == null || e.meta?.pctCancelacionesMax == null ? 'nada' : semaforoVsMeta(pctCanc, e.meta.pctCancelacionesMax, 'menor', luz),
     });
 
   return [venta, pauta, ticketCard, cpaCard, despacho, entrega, margen, utilidad, cancel];

@@ -23,6 +23,8 @@ export function Proyeccion({ cuenta, mes, meta, gastosMes, acumulado, corte, edi
 }) {
   const router = useRouter();
   const [venta, setVenta] = useState(escribirPesos(meta?.ventaBruta));
+  const [ticket, setTicket] = useState(escribirPesos(meta?.ticketPromedio));
+  const [cancelMax, setCancelMax] = useState(escribirPct(meta?.pctCancelacionesMax));
   const [gastos, setGastos] = useState(escribirPesos(meta?.gastosPresupuestados));
   const [canal, setCanal] = useState<Canal | "">(meta?.canalPauta ?? "");
   const [pcts, setPcts] = useState<Record<string, string>>(Object.fromEntries(PCTS.map((p) => [p.k, escribirPct(meta?.[p.k])])));
@@ -30,11 +32,13 @@ export function Proyeccion({ cuenta, mes, meta, gastosMes, acumulado, corte, edi
   const [error, setError] = useState<string | null>(null);
 
   const valores = Object.fromEntries(PCTS.map((p) => [p.k, leerPct(pcts[p.k])])) as Record<(typeof PCTS)[number]["k"], number | null | undefined>;
-  const v = leerPesos(venta), g = leerPesos(gastos);
-  const malo = v === undefined || g === undefined || PCTS.some((p) => valores[p.k] === undefined || (valores[p.k] ?? 0) > 1);
+  const v = leerPesos(venta), g = leerPesos(gastos), t = leerPesos(ticket), cMax = leerPct(cancelMax);
+  const malo = v === undefined || g === undefined || t === undefined || cMax === undefined || (cMax ?? 0) > 1
+    || PCTS.some((p) => valores[p.k] === undefined || (valores[p.k] ?? 0) > 1);
   const m: MetaMes = {
     ventaBruta: v ?? null, gastosPresupuestados: g ?? null, pctDespacho: valores.pctDespacho ?? null, pctEntrega: valores.pctEntrega ?? null,
     pctPauta: valores.pctPauta ?? null, pctMargenBruto: valores.pctMargenBruto ?? null, pctMargenNeto: valores.pctMargenNeto ?? null,
+    ticketPromedio: t ?? null, pctCancelacionesMax: cMax ?? null,
   };
   const p = proyectarMes(m, gastosMes);
   const ritmo = ritmoRequerido(m.ventaBruta, acumulado.ventaBruta, mes, corte);
@@ -46,6 +50,7 @@ export function Proyeccion({ cuenta, mes, meta, gastosMes, acumulado, corte, edi
     setEstado("guardando"); setError(null);
     const { error } = await createClient().from("fin_metas_mensuales").upsert({
       cuenta, mes: `${mes}-01`, meta_venta_bruta: m.ventaBruta, canal_pauta: canal || null, gastos_fijos_presupuestados: m.gastosPresupuestados,
+      meta_ticket_promedio: m.ticketPromedio, pct_cancelaciones_max: m.pctCancelacionesMax,
       ...Object.fromEntries(PCTS.map((x) => [x.col, m[x.k]])),
     });
     if (error) { setEstado(""); setError(errorLegible(error.message)); return; }
@@ -64,6 +69,11 @@ export function Proyeccion({ cuenta, mes, meta, gastosMes, acumulado, corte, edi
       <form onSubmit={guardar} className="grid gap-5 lg:grid-cols-[3fr_2fr]">
         <div className="space-y-3">
           <CampoPesos etiqueta="Meta de venta bruta del mes" valor={venta} onValor={tocar(setVenta)} disabled={!editable} />
+          <div className="grid grid-cols-2 gap-3">
+            <CampoPesos etiqueta="Ticket promedio meta (COP)" valor={ticket} onValor={tocar(setTicket)} disabled={!editable} />
+            <CampoNumero etiqueta="% cancelaciones máximo" ayuda={(cMax ?? 0) > 1 ? "Máximo 100 %" : "De la venta bruta"} malo={cMax === undefined}
+              valor={cancelMax} onValor={tocar(setCancelMax)} disabled={!editable} />
+          </div>
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
             {PCTS.map((x) => (
               <CampoNumero key={x.k} etiqueta={x.nombre} ayuda={(valores[x.k] ?? 0) > 1 ? "Máximo 100 %" : x.ayuda} malo={valores[x.k] === undefined}

@@ -1052,8 +1052,14 @@ describe('migraciones de Supabase', () => {
         "insert into public.fin_umbrales (cuenta, indicador, sentido, verde, amarillo) values ('FIN_CO', 'despacho', $1, $2, $3)", [s, v, a]));
       await expect(poner('mayor', 0.1, 0.9)).rejects.toThrow(/check constraint/);
       await poner('mayor', 0.9, 0.1);
-      await como(socio, () => db.query(
-        "insert into public.fin_umbrales (cuenta, indicador, sentido, verde, amarillo) values ('FIN_CO', 'guias_canceladas', 'menor', 0.05, 0.1)"));
+    });
+
+    it('las metas del mes aceptan ticket promedio y máximo de cancelaciones', async () => {
+      await como(socio, () => db.exec(
+        "update public.fin_metas_mensuales set meta_ticket_promedio = 100, pct_cancelaciones_max = 0.05 where cuenta = 'FIN_CO' and mes = '2026-03-01'"));
+      const r = await como(lector, () => db.query<{ t: number; c: number }>(
+        "select meta_ticket_promedio::float t, pct_cancelaciones_max::float c from public.fin_metas_mensuales where cuenta = 'FIN_CO' and mes = '2026-03-01'"));
+      expect(r.rows[0]).toEqual({ t: 100, c: 0.05 });
     });
   });
 

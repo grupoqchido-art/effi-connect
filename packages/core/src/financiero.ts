@@ -34,6 +34,10 @@ export interface MetaMes {
   pctMargenNeto: number | null;
   /** Vacío = se usa la suma de los gastos registrados del mes. */
   gastosPresupuestados: number | null;
+  /** Meta de ticket promedio del mes, en COP. */
+  ticketPromedio?: number | null;
+  /** Máximo de guías canceladas o anuladas, como fracción de la venta bruta. */
+  pctCancelacionesMax?: number | null;
 }
 
 export interface Umbral {

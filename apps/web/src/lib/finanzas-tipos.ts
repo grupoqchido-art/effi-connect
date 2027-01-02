@@ -8,7 +8,7 @@ export const CANALES: { id: Canal; nombre: string }[] = [
 ];
 export type FilaMeta = MetaMes & { canalPauta: Canal | null };
 
-export type Indicador = "despacho" | "entrega" | "devolucion" | "pauta_web" | "pauta_mensajes" | "pauta_mixto" | "margen_bruto" | "gastos_fijos" | "reserva_caja" | "cumplimiento" | "guias_canceladas";
+export type Indicador = "despacho" | "entrega" | "devolucion" | "pauta_web" | "pauta_mensajes" | "pauta_mixto" | "margen_bruto" | "gastos_fijos" | "reserva_caja" | "cumplimiento";
 export type Umbrales = Partial<Record<Indicador, Umbral>>;
 export const INDICADORES: { id: Indicador; nombre: string; sentido: Umbral["sentido"]; unidad: "pct" | "veces" }[] = [
   { id: "cumplimiento", nombre: "Cumplimiento de la meta a la fecha", sentido: "mayor", unidad: "pct" },
@@ -21,7 +21,6 @@ export const INDICADORES: { id: Indicador; nombre: string; sentido: Umbral["sent
   { id: "margen_bruto", nombre: "Margen bruto por producto", sentido: "mayor", unidad: "pct" },
   { id: "gastos_fijos", nombre: "Gastos fijos sobre ventas", sentido: "menor", unidad: "pct" },
   { id: "reserva_caja", nombre: "Reserva de caja (veces los gastos fijos)", sentido: "mayor", unidad: "veces" },
-  { id: "guias_canceladas", nombre: "Guías canceladas o anuladas sobre venta bruta", sentido: "menor", unidad: "pct" },
 ];
 export const umbralPauta = (u: Umbrales, canal: Canal | null | undefined) => (canal ? u[`pauta_${canal}`] : undefined);
 

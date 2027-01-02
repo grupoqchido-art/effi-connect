@@ -11,7 +11,6 @@ const dia = (fecha: string, x: Partial<DiaFinanciero> = {}): DiaFinanciero => ({
 
 const cumplimiento = { sentido: 'mayor' as const, verde: 1, amarillo: 0.9 };
 const extra: ExtraMes = { canceladas: 2, ventaCancelada: 50, ventaEnTransito: 80, guiasEnTransito: 1 };
-const cancelUmbral = { sentido: 'menor' as const, verde: 0.1, amarillo: 0.2 };
 
 const resultado = {
   tasaEntrega: 0.5, cargoEntrega: 10, cargoDevolucion: 20, ventaEntregada: 400, costoProducto: 100, empaque: 20, cargosEntregas: 40, cargosDevoluciones: 20,
@@ -39,21 +38,22 @@ describe('kpis del mes', () => {
       dia('2026-03-01', { ventaBruta: 500, pedidosBrutos: 5, pauta: 50, despachadas: 4, ventaDespachada: 400, entregadas: 3, ventaEntregada: 300, devueltas: 1, ventaDevuelta: 100 }),
       dia('2026-03-02', { ventaBruta: 500, pedidosBrutos: 5, pauta: 50, despachadas: 4, ventaDespachada: 400, entregadas: 1, ventaEntregada: 100, enProceso: 3, ventaEnProceso: 300, enTransito: 1 }),
     ];
-    const meta = { ventaBruta: 3100, pctDespacho: 0.8, pctEntrega: 0.5, pctPauta: 0.1, pctMargenBruto: 0.5, pctMargenNeto: null, gastosPresupuestados: 40 };
+    const meta = { ventaBruta: 3100, pctDespacho: 0.8, pctEntrega: 0.5, pctPauta: 0.1, pctMargenBruto: 0.5, pctMargenNeto: null, gastosPresupuestados: 40, ticketPromedio: 100, pctCancelacionesMax: 0.1 };
     const t = armarKpisMes({
       mes: '2026-03', corte: '2026-03-02', dias, meta, gastosMes: 40, resultado, extra,
       canales: { pedidosShopify: 4, ventaShopify: 400, pedidosWhatsapp: 6, ventaWhatsapp: 600 },
-      umbralCumplimiento: cumplimiento, umbralGuiasCanceladas: cancelUmbral,
+      umbralCumplimiento: cumplimiento,
     });
     expect(t[0]).toMatchObject({ sinDatos: false, realMonto: 1000, promedioDiario: 500, ritmoDiario: ritmoRequerido(3100, 1000, '2026-03', '2026-03-02') });
-    expect(t[2]).toMatchObject({ realMonto: 100, desgloseCanales: true, aovShopify: 100, aovWhatsapp: 100 });
+    expect(t[2]).toMatchObject({ realMonto: 100, metaMonto: 100, desgloseCanales: true, aovShopify: 100, aovWhatsapp: 100, semaforo: 'verde' });
+    expect(t[3]!.metaMonto).toBe(cpaMaximoDesdeMetas(100, 0.8, 0.5, 0.5));
     expect(t[7]!.gastosProrrateados).toBeCloseTo(40 * 2 / 31);
     expect(t[7]!.equilibrioMes).toBeCloseTo(40 / (0.8 * 0.5 * 0.5 - 0.1));
     expect(t[7]!.equilibrioFecha).toBeCloseTo((40 / (0.8 * 0.5 * 0.5 - 0.1)) * 2 / 31);
-    expect(t[8]).toMatchObject({ realConteo: 2, realMonto: 50, semaforo: 'verde' });
+    expect(t[8]).toMatchObject({ realConteo: 2, realMonto: 50, metaPct: 0.1, semaforo: 'verde' });
   });
 
-  it('un día faltante no borra la tarjeta; sin umbral de canceladas no hay color', () => {
+  it('un día faltante no borra la tarjeta; sin meta de canceladas no hay color', () => {
     const dias = [
       dia('2026-03-01', { ventaBruta: 500, pedidosBrutos: 5, pauta: 50, despachadas: 4, ventaDespachada: 400, entregadas: 3, ventaEntregada: 300, devueltas: 1 }),
       dia('2026-03-02', { despachadas: 1, ventaDespachada: 80 }),
@@ -67,6 +67,8 @@ describe('kpis del mes', () => {
     expect(t[0]!.aviso).toMatch(/día por cargar/);
     expect(t[2]!.sinDatos).toBe(false);
     expect(t[8]!.semaforo).toBe('nada');
+    expect(t[8]!.aviso).toBe('Meta sin cargar.');
+    expect(t[2]!.aviso).toBe('Meta sin cargar.');
   });
 
   it('sin corte o sin ninguna cifra usable marca sin datos', () => {

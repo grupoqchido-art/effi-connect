@@ -45,13 +45,19 @@ export const diasDeFinanzas = cache(async (cuenta: string, mes: string): Promise
 
 export const metaDeFinanzas = cache(async (cuenta: string, mes: string): Promise<{ meta: FilaMeta | null; error: string | null }> => {
   const supabase = await createClient();
-  const { data, error } = await supabase.from("fin_metas_mensuales")
-    .select("meta_venta_bruta,pct_despacho,pct_entrega,pct_pauta,canal_pauta,pct_margen_bruto,pct_margen_neto,gastos_fijos_presupuestados")
-    .eq("cuenta", cuenta).eq("mes", `${mes}-01`).maybeSingle();
+  const cols = "meta_venta_bruta,pct_despacho,pct_entrega,pct_pauta,canal_pauta,pct_margen_bruto,pct_margen_neto,gastos_fijos_presupuestados,meta_ticket_promedio,pct_cancelaciones_max";
+  let { data, error } = await supabase.from("fin_metas_mensuales").select(cols).eq("cuenta", cuenta).eq("mes", `${mes}-01`).maybeSingle();
+  if (error) {
+    ({ data, error } = await supabase.from("fin_metas_mensuales")
+      .select("meta_venta_bruta,pct_despacho,pct_entrega,pct_pauta,canal_pauta,pct_margen_bruto,pct_margen_neto,gastos_fijos_presupuestados")
+      .eq("cuenta", cuenta).eq("mes", `${mes}-01`).maybeSingle());
+  }
   if (!data) return { meta: null, error: error?.message ?? null };
   const meta: MetaMes = {
     ventaBruta: num(data.meta_venta_bruta), pctDespacho: num(data.pct_despacho), pctEntrega: num(data.pct_entrega), pctPauta: num(data.pct_pauta),
     pctMargenBruto: num(data.pct_margen_bruto), pctMargenNeto: num(data.pct_margen_neto), gastosPresupuestados: num(data.gastos_fijos_presupuestados),
+    ticketPromedio: num((data as { meta_ticket_promedio?: unknown }).meta_ticket_promedio),
+    pctCancelacionesMax: num((data as { pct_cancelaciones_max?: unknown }).pct_cancelaciones_max),
   };
   return { meta: { ...meta, canalPauta: data.canal_pauta as FilaMeta["canalPauta"] }, error: null };
 });

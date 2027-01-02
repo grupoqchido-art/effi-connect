@@ -37,14 +37,17 @@ function Tarjeta({ t }: { t: TarjetaKpiMes }) {
       </article>
     );
   }
-  const meta = t.id === "pauta" || t.id === "despacho" || t.id === "margen"
-    ? pct(t.metaPct)
-    : t.id === "entrega"
-      ? `${pct(t.metaPct)} entrega`
-      : t.id === "ticket"
-        ? "Sin meta en la proyección"
+  const sinMeta = (t.id === "pauta" || t.id === "despacho" || t.id === "margen" || t.id === "entrega" || t.id === "cancelaciones")
+    ? t.metaPct == null
+    : t.metaMonto == null;
+  const meta = sinMeta
+    ? "Meta sin cargar"
+    : t.id === "pauta" || t.id === "despacho" || t.id === "margen"
+      ? pct(t.metaPct)
+      : t.id === "entrega"
+        ? `${pct(t.metaPct)} entrega`
         : t.id === "cancelaciones"
-          ? (t.metaPct == null ? "Sin máximo configurado" : `${pct(t.metaPct)} de la venta bruta`)
+          ? `${pct(t.metaPct)} de la venta bruta`
           : cop(t.metaMonto);
   const real = t.id === "pauta"
     ? `${pct(t.realPct)} · ${cop(t.realMonto)}`
@@ -60,7 +63,7 @@ function Tarjeta({ t }: { t: TarjetaKpiMes }) {
       <div className="flex items-start justify-between gap-2">
         <h3 className="text-xs text-muted">{TITULO[t.id]}</h3>
         {t.semaforo === "nada"
-          ? <span className="text-xs text-muted">{t.id === "ticket" ? "Sin meta" : PALABRA.nada}</span>
+          ? <span className="text-xs text-muted">{sinMeta ? "Meta sin cargar" : PALABRA.nada}</span>
           : <Chip s={t.semaforo}>{PALABRA[t.semaforo]}</Chip>}
       </div>
       <div className="mt-3 space-y-1.5">
@@ -112,12 +115,11 @@ export function BloqueKpisMes({ mes, corte, dias, meta, gastosMes, resultado, ex
     umbralCumplimiento: umbrales.cumplimiento,
     umbralDespacho: umbrales.despacho, umbralEntrega: umbrales.entrega, umbralDevolucion: umbrales.devolucion,
     umbralPauta: umbralPauta(umbrales, meta?.canalPauta), umbralMargen: umbrales.margen_bruto,
-    umbralGuiasCanceladas: umbrales.guias_canceladas,
   });
   return (
     <Panel
       titulo="KPIs del mes"
-      detalle="Meta de Proyección del mes, acumulado al corte y semáforo. Los colores se ajustan en Ajustes de semáforos. Si faltan días, se suma lo cargado y se avisa debajo."
+      detalle="Meta de Proyección del mes, acumulado al corte y semáforo. Si una meta aún no está cargada, se ve el acumulado y el aviso Meta sin cargar."
       className="mb-4"
     >
       <div className="grid grid-cols-1 gap-3 min-[420px]:grid-cols-2 xl:grid-cols-3">

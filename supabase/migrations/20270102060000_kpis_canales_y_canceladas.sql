@@ -1,5 +1,5 @@
 -- KPIs del Resumen Gerencial: columnas opcionales de canal en la venta bruta diaria
--- y umbral editable de guías canceladas. El formato obligatorio de /cargas no cambia.
+-- y metas mensuales de ticket promedio y cancelaciones. El formato obligatorio de /cargas no cambia.
 
 alter table public.fin_control_diario
   add column if not exists pedidos_shopify integer check (pedidos_shopify >= 0),
@@ -12,10 +12,12 @@ comment on column public.fin_control_diario.venta_shopify_cop is 'Opcional: vent
 comment on column public.fin_control_diario.pedidos_whatsapp_otros is 'Opcional: pedidos WhatsApp u otros del día.';
 comment on column public.fin_control_diario.venta_whatsapp_otros_cop is 'Opcional: venta WhatsApp u otros del día en COP.';
 
-alter table public.fin_umbrales drop constraint fin_umbrales_indicador_check;
-alter table public.fin_umbrales add constraint fin_umbrales_indicador_check check (indicador in (
-  'despacho', 'entrega', 'devolucion', 'pauta_web', 'pauta_mensajes', 'pauta_mixto', 'margen_bruto',
-  'gastos_fijos', 'reserva_caja', 'cumplimiento', 'guias_canceladas'));
+alter table public.fin_metas_mensuales
+  add column if not exists meta_ticket_promedio numeric check (meta_ticket_promedio >= 0),
+  add column if not exists pct_cancelaciones_max numeric check (pct_cancelaciones_max between 0 and 1);
+
+comment on column public.fin_metas_mensuales.meta_ticket_promedio is 'Meta de ticket promedio del mes, en COP.';
+comment on column public.fin_metas_mensuales.pct_cancelaciones_max is 'Máximo de guías canceladas o anuladas sobre la venta bruta.';
 
 create or replace function public.app_cargar(p_tipo text, p_cuenta text, p_archivo text, p_filas jsonb, p_carga bigint default null, p_resumen jsonb default null)
 returns jsonb language plpgsql security definer set search_path = '' as $$

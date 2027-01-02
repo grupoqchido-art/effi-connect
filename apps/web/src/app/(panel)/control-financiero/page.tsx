@@ -56,24 +56,6 @@ export default async function ResumenPage({ searchParams }: PageProps<"/control-
       {error && <p role="alert" className="mb-4 text-sm text-red">{error}</p>}
       {eResultado && <p role="alert" className="mb-4 text-sm text-red">No se pudo calcular la utilidad: {eResultado}</p>}
       {eExtra && <p role="alert" className="mb-4 text-sm text-red">No se pudieron leer cancelaciones ni el tránsito: {eExtra}</p>}
-      <BloqueKpisMes mes={mes} corte={corte} dias={dias} meta={meta} gastosMes={gastosMes} resultado={resultado} extra={extra} canales={canales} umbrales={umbrales} />
-      {faltas.length > 0 && (
-        <div className="card mb-4 border-l-4 border-l-amber p-4 text-sm">
-          <b>Para que las cifras estén completas:</b>
-          <ul className="mt-1.5 space-y-1">
-            {faltas.map((f) => <li key={f.t}><Link href={`${f.href}${q}`} className="inline-block py-1 text-blue-2 underline underline-offset-2">{f.t}</Link></li>)}
-          </ul>
-        </div>
-      )}
-      {deCorte && (
-        <Panel titulo={abierto ? `Ayer, ${diaCorto(corte)}` : `Último día, ${diaCorto(corte)}`} className="mb-4">
-          <dl className="grid grid-cols-2 gap-x-4 gap-y-3 sm:grid-cols-4">
-            {([["Venta bruta", deCorte.ventaBruta], ["Pauta", deCorte.pauta], ["Despachado", deCorte.ventaDespachada], ["Entregado", deCorte.ventaEntregada]] as const).map(([n, v]) => (
-              <div key={n}><dt className="text-xs text-muted">{n}</dt><dd className="num mt-0.5 text-lg font-semibold">{v == null ? "Sin cargar" : cop(v)}</dd></div>
-            ))}
-          </dl>
-        </Panel>
-      )}
       <div className="grid gap-3 md:grid-cols-2">
         <Score numero={1} titulo="Venta Facturada (Bruta)" valor={a.ventaBruta} metaMes={p?.ventaBruta ?? null} metaFecha={aFecha(p?.ventaBruta)} umbral={umbrales.cumplimiento}>
           <Indicador nombre="Cumplimiento a la fecha" valor={bruta} color={colorCumple(bruta)} />
@@ -112,6 +94,26 @@ export default async function ResumenPage({ searchParams }: PageProps<"/control-
           </dl>
         </section>
       </div>
+      <div className="mt-3">
+        <BloqueKpisMes mes={mes} corte={corte} dias={dias} meta={meta} gastosMes={gastosMes} resultado={resultado} extra={extra} canales={canales} umbrales={umbrales} />
+      </div>
+      {faltas.length > 0 && (
+        <div className="card mt-3 mb-4 border-l-4 border-l-amber p-4 text-sm">
+          <b>Para que las cifras estén completas:</b>
+          <ul className="mt-1.5 space-y-1">
+            {faltas.map((f) => <li key={f.t}><Link href={`${f.href}${q}`} className="inline-block py-1 text-blue-2 underline underline-offset-2">{f.t}</Link></li>)}
+          </ul>
+        </div>
+      )}
+      {deCorte && (
+        <Panel titulo={abierto ? `Ayer, ${diaCorto(corte)}` : `Último día, ${diaCorto(corte)}`} className="mb-4">
+          <dl className="grid grid-cols-2 gap-x-4 gap-y-3 sm:grid-cols-4">
+            {([["Venta bruta", deCorte.ventaBruta], ["Pauta", deCorte.pauta], ["Despachado", deCorte.ventaDespachada], ["Entregado", deCorte.ventaEntregada]] as const).map(([n, v]) => (
+              <div key={n}><dt className="text-xs text-muted">{n}</dt><dd className="num mt-0.5 text-lg font-semibold">{v == null ? "Sin cargar" : cop(v)}</dd></div>
+            ))}
+          </dl>
+        </Panel>
+      )}
       <div className="mt-3 grid grid-cols-1 gap-3 min-[420px]:grid-cols-2 lg:grid-cols-5">
         <Kpi etiqueta="Pauta acumulada" valor={cop(a.pauta)} semaforo={semaforoFinanciero(a.pctPauta, uPauta)}
           nota={<>{pct(a.pctPauta)} de la venta bruta{!uPauta && ". Sin color: falta el canal o su límite."}</>} />
