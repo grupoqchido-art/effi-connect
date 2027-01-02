@@ -1,4 +1,4 @@
-import { armarKpisMes, type DiaFinanciero, type ExtraMes, type MetaMes, type ResultadoGuias, type TarjetaKpiMes } from "@effi-connect/core";
+import { armarKpisMes, type CanalesMes, type DiaFinanciero, type ExtraMes, type MetaMes, type ResultadoGuias, type TarjetaKpiMes } from "@effi-connect/core";
 import { cop, umbralPauta, type FilaMeta, type Umbrales } from "@/lib/finanzas-tipos";
 import { entero, pct } from "@/lib/formato";
 import { Chip, Panel } from "@/components/ui";
@@ -15,7 +15,7 @@ const TITULO: Record<TarjetaKpiMes["id"], string> = {
   entrega: "Entrega y devolución",
   margen: "Margen bruto",
   utilidad: "Utilidad estimada",
-  cancelaciones: "Cancelaciones",
+  cancelaciones: "Guías canceladas o anuladas",
 };
 
 function Linea({ etiqueta, valor }: { etiqueta: string; valor: string }) {
@@ -43,7 +43,9 @@ function Tarjeta({ t }: { t: TarjetaKpiMes }) {
       ? `${pct(t.metaPct)} entrega`
       : t.id === "ticket"
         ? "Sin meta en la proyección"
-        : cop(t.metaMonto);
+        : t.id === "cancelaciones"
+          ? (t.metaPct == null ? "Sin máximo configurado" : `${pct(t.metaPct)} de la venta bruta`)
+          : cop(t.metaMonto);
   const real = t.id === "pauta"
     ? `${pct(t.realPct)} · ${cop(t.realMonto)}`
     : t.id === "despacho" || t.id === "margen"
@@ -64,36 +66,58 @@ function Tarjeta({ t }: { t: TarjetaKpiMes }) {
       <div className="mt-3 space-y-1.5">
         <Linea etiqueta="Meta del mes" valor={meta} />
         <Linea etiqueta="Acumulado" valor={real} />
+        {t.id === "venta" && (
+          <>
+            <Linea etiqueta="Promedio diario" valor={cop(t.promedioDiario)} />
+            <Linea etiqueta="Ritmo diario aún necesario" valor={t.ritmoDiario == null ? "El mes ya cerró" : cop(t.ritmoDiario)} />
+          </>
+        )}
+        {t.id === "ticket" && t.desgloseCanales && (
+          <>
+            <Linea etiqueta="Shopify" valor={cop(t.aovShopify)} />
+            <Linea etiqueta="WhatsApp / otros" valor={cop(t.aovWhatsapp)} />
+          </>
+        )}
+        {t.id === "utilidad" && (
+          <>
+            <Linea etiqueta="Meta a la fecha" valor={cop(t.pendiente)} />
+            <Linea etiqueta="Gastos fijos a la fecha" valor={cop(t.gastosProrrateados)} />
+            <Linea etiqueta="Equilibrio del mes" valor={t.equilibrioMes == null ? "No calculable" : cop(t.equilibrioMes)} />
+            <Linea etiqueta="Equilibrio a la fecha" valor={t.equilibrioFecha == null ? "No calculable" : cop(t.equilibrioFecha)} />
+          </>
+        )}
+        {t.id === "cancelaciones" && <Linea etiqueta="% de la venta bruta" valor={pct(t.realPct)} />}
       </div>
       <p className="mt-2 text-xs text-muted">
-        {t.id === "venta" && (t.ritmoDiario == null ? "El mes ya cerró." : t.ritmoDiario === 0 ? "La meta del mes ya se cumplió." : `Ritmo diario aún necesario: ${cop(t.ritmoDiario)}.`)}
         {t.id === "pauta" && `Meta en $: ${cop(t.metaMonto)} de pauta sobre la venta bruta meta.`}
         {t.id === "ticket" && (t.motivo ?? `${entero(t.realConteo)} pedidos brutos.`)}
         {t.id === "cpa" && "CPA máximo = ticket × % despacho × % entrega × % margen bruto de las metas."}
-        {t.id === "despacho" && (t.pendiente == null ? "Falta venta bruta para el pendiente en $." : `Pendiente de despacho: ${cop(t.pendiente)}.`)}
+        {t.id === "despacho" && `Pendiente de despacho: ${cop(t.pendiente)}.`}
         {t.id === "entrega" && `Meta de devolución: ${pct(t.pendiente)}. En tránsito: ${cop(t.enTransito)}.`}
         {t.id === "margen" && `Margen confirmado sobre lo entregado: ${cop(t.realMonto)}.`}
-        {t.id === "utilidad" && `Punto de equilibrio: ${cop(t.puntoEquilibrio)}. Meta = utilidad proyectada.`}
-        {t.id === "cancelaciones" && "Guías canceladas, excluidas o anuladas del mes. Meta derivada: venta bruta × (1 − % despacho)."}
+        {t.id === "utilidad" && "Gastos y meta prorrateados por días transcurridos. Equilibrio = gastos ÷ (% despacho × % entrega × % margen − % pauta)."}
+        {t.id === "cancelaciones" && "Solo guías de Effi canceladas o anuladas. No incluye cancelaciones de clientes en Lucid Sales."}
       </p>
+      {t.aviso && <p className="mt-1.5 text-xs text-amber">{t.aviso}</p>}
     </article>
   );
 }
 
-export function BloqueKpisMes({ mes, corte, dias, meta, gastosMes, resultado, extra, umbrales }: {
+export function BloqueKpisMes({ mes, corte, dias, meta, gastosMes, resultado, extra, canales, umbrales }: {
   mes: string; corte: string | null; dias: DiaFinanciero[]; meta: FilaMeta | null; gastosMes: number | null;
-  resultado: ResultadoGuias | null; extra: ExtraMes | null; umbrales: Umbrales;
+  resultado: ResultadoGuias | null; extra: ExtraMes | null; canales: CanalesMes | null; umbrales: Umbrales;
 }) {
   const tarjetas = armarKpisMes({
-    mes, corte, dias, meta: meta as MetaMes | null, gastosMes, resultado, extra,
+    mes, corte, dias, meta: meta as MetaMes | null, gastosMes, resultado, extra, canales,
     umbralCumplimiento: umbrales.cumplimiento,
     umbralDespacho: umbrales.despacho, umbralEntrega: umbrales.entrega, umbralDevolucion: umbrales.devolucion,
     umbralPauta: umbralPauta(umbrales, meta?.canalPauta), umbralMargen: umbrales.margen_bruto,
+    umbralGuiasCanceladas: umbrales.guias_canceladas,
   });
   return (
     <Panel
       titulo="KPIs del mes"
-      detalle="Meta de Proyección del mes, acumulado al corte y semáforo. Los colores se ajustan en Ajustes de semáforos: Cumplimiento de la meta a la fecha (verde = al ritmo o mejor)."
+      detalle="Meta de Proyección del mes, acumulado al corte y semáforo. Los colores se ajustan en Ajustes de semáforos. Si faltan días, se suma lo cargado y se avisa debajo."
       className="mb-4"
     >
       <div className="grid grid-cols-1 gap-3 min-[420px]:grid-cols-2 xl:grid-cols-3">

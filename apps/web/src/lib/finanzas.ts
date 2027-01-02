@@ -1,6 +1,6 @@
 import "server-only";
 import { cache } from "react";
-import { corteDelMes, diaAnterior, type DiaFinanciero, type ExtraMes, type MetaMes, type ResultadoGuias, type Umbral } from "@effi-connect/core";
+import { corteDelMes, diaAnterior, type CanalesMes, type DiaFinanciero, type ExtraMes, type MetaMes, type ResultadoGuias, type Umbral } from "@effi-connect/core";
 import { createClient, exigirModulo } from "@/lib/supabase/server";
 import { hoyBogota } from "@/lib/filtros";
 import type { FilaMeta, Flujo, Gasto, Indicador, Producto, Saldo, SinCosto, Umbrales } from "@/lib/finanzas-tipos";
@@ -106,6 +106,24 @@ export const extraDeFinanzas = cache(async (cuenta: string, mes: string, corte: 
     if (filas.length < PAGINA) break;
   }
   return { extra, error: null };
+});
+
+// Canales opcionales de la carga diaria. Si la migración aún no está, se sigue sin desglose.
+export const canalesDeFinanzas = cache(async (cuenta: string, mes: string, corte: string | null): Promise<CanalesMes | null> => {
+  if (!corte) return null;
+  const supabase = await createClient();
+  const { data, error } = await supabase.from("fin_control_diario")
+    .select("pedidos_shopify,venta_shopify_cop,pedidos_whatsapp_otros,venta_whatsapp_otros_cop")
+    .eq("cuenta", cuenta).gte("fecha", `${mes}-01`).lte("fecha", corte);
+  if (error || !data) return null;
+  const suma = (k: "pedidos_shopify" | "venta_shopify_cop" | "pedidos_whatsapp_otros" | "venta_whatsapp_otros_cop") => {
+    const xs = data.filter((r) => r[k] != null);
+    return xs.length ? xs.reduce((a, r) => a + Number(r[k]), 0) : null;
+  };
+  return {
+    pedidosShopify: suma("pedidos_shopify"), ventaShopify: suma("venta_shopify_cop"),
+    pedidosWhatsapp: suma("pedidos_whatsapp_otros"), ventaWhatsapp: suma("venta_whatsapp_otros_cop"),
+  };
 });
 
 export const resultadoDeFinanzas = cache(async (cuenta: string, mes: string, corte: string | null): Promise<{ resultado: ResultadoGuias | null; error: string | null }> => {

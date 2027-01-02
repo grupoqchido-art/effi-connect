@@ -20,14 +20,15 @@ describe('venta bruta diaria', () => {
     expect([esVentaBruta(H), esVentaBruta(['FECHA', 'VENTA_BRUTA_LIMPIA_COP']), esVentaBruta(['DIA', 'MONTO GASTADO (COP)'])]).toEqual([true, true, false]);
     const r = leerVentaBruta(['FECHA', 'PEDIDOS_BRUTOS', 'PEDIDOS_BRUTOS_LIMPIOS', 'VENTA_BRUTA_LIMPIA_COP'],
       [{ FECHA: '2026-03-01', PEDIDOS_BRUTOS: 9, PEDIDOS_BRUTOS_LIMPIOS: 7, VENTA_BRUTA_LIMPIA_COP: 100 }], '2026-03-10');
-    expect(r.dias).toEqual([{ fecha: '2026-03-01', pedidos_brutos: 7, venta_bruta_cop: 100, notas: null }]);
+    expect(r.dias).toEqual([{ fecha: '2026-03-01', pedidos_brutos: 7, venta_bruta_cop: 100, notas: null, pedidos_shopify: null, venta_shopify_cop: null, pedidos_whatsapp_otros: null, venta_whatsapp_otros_cop: null }]);
     expect(r.avisos).toEqual(['El archivo trae pedidos_brutos y pedidos_brutos_limpios: se usa pedidos_brutos_limpios.']);
   });
 
   it('un cero cuenta, una celda vacía no, y los días en blanco se omiten', () => {
     const r = leer(fila('2026-03-01', 0, 0, ' ok '), fila('2026-03-02', '', '500'), fila('2026-03-03', null, ''));
     expect(r.dias).toEqual([
-      { fecha: '2026-03-01', pedidos_brutos: 0, venta_bruta_cop: 0, notas: 'ok' }, { fecha: '2026-03-02', pedidos_brutos: null, venta_bruta_cop: 500, notas: null },
+      { fecha: '2026-03-01', pedidos_brutos: 0, venta_bruta_cop: 0, notas: 'ok', pedidos_shopify: null, venta_shopify_cop: null, pedidos_whatsapp_otros: null, venta_whatsapp_otros_cop: null },
+      { fecha: '2026-03-02', pedidos_brutos: null, venta_bruta_cop: 500, notas: null, pedidos_shopify: null, venta_shopify_cop: null, pedidos_whatsapp_otros: null, venta_whatsapp_otros_cop: null },
     ]);
     expect(r.avisos).toEqual(['1 fila sin pedidos ni venta se omite.']);
   });
@@ -40,5 +41,15 @@ describe('venta bruta diaria', () => {
     expect(() => leer(fila('2026-03-01', 1, -1))).toThrow(/venta bruta/);
     expect(() => leer()).toThrow(/ningún día/);
     expect(() => leerVentaBruta(['FECHA', 'PEDIDOS_BRUTOS'], [], '2026-03-10')).toThrow(/falta la columna venta_bruta_cop/);
+  });
+
+  it('lee las columnas opcionales de canal y un archivo sin ellas sigue valiendo', () => {
+    const r = leerVentaBruta(
+      ['FECHA', 'PEDIDOS_BRUTOS', 'VENTA_BRUTA_COP', 'PEDIDOS_SHOPIFY', 'VENTA_SHOPIFY_COP', 'PEDIDOS_WHATSAPP_OTROS', 'VENTA_WHATSAPP_OTROS_COP'],
+      [{ FECHA: '2026-03-01', PEDIDOS_BRUTOS: 10, VENTA_BRUTA_COP: 1000, PEDIDOS_SHOPIFY: 4, VENTA_SHOPIFY_COP: 400, PEDIDOS_WHATSAPP_OTROS: 6, VENTA_WHATSAPP_OTROS_COP: 600 }],
+      '2026-03-10',
+    );
+    expect(r.dias[0]).toMatchObject({ pedidos_shopify: 4, venta_shopify_cop: 400, pedidos_whatsapp_otros: 6, venta_whatsapp_otros_cop: 600 });
+    expect(leer(fila('2026-03-01', 1, 1)).dias[0]!.pedidos_shopify).toBeNull();
   });
 });
